@@ -14,38 +14,39 @@ The work is tracked as issues on the organization's
 one pull request. Nothing in this repository holds the roadmap; read the issue
 you are working on.
 
-| Path                         | What it is                                                      |
-| ---------------------------- | --------------------------------------------------------------- |
-| `custom_components/smart_tv` | The integration, once its first code lands                      |
-| `tests/`                     | pytest, through Home Assistant's own `pytest-homeassistant`     |
-| `scripts/capture.py`         | The capture script for a live TV, once it lands                 |
-| `docs/protocol.md`           | Protocol facts from our own captures of a live TV, once written |
+| Path                         | What it is                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------- |
+| `custom_components/smart_tv` | The integration                                                                 |
+| `tests/`                     | pytest, through Home Assistant's own `pytest-homeassistant`                     |
+| `.github/workflows`          | `Lint` and `Test`, each ending in a job of that name for the ruleset to require |
+| `scripts/capture.py`         | The capture script for a live TV, once it lands                                 |
+| `docs/protocol.md`           | Protocol facts from our own captures of a live TV, once written                 |
 
 ## Commands
 
 Everything runs from the repository root, after `mise install` has put the
 Python and uv that `.tool-versions` pins on the path.
 
-| Task                           | Command                             | Notes                                                                                                      |
-| ------------------------------ | ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Install the tools              | `mise install`                      |                                                                                                            |
-| Install the dependencies       | `uv sync`                           | Every group: `dev`, `lint`, `test` and `typing`                                                            |
-| Install the Git hooks          | `uv run pre-commit install`         | Once per clone                                                                                             |
-| Run the tests                  | `uv run pytest`                     | Against the Home Assistant release `pyproject.toml` pins                                                   |
-| Lint Python                    | `uv run ruff check`                 |                                                                                                            |
-| Format Python                  | `uv run ruff format`                | CI's Lint workflow, added by #45, runs `ruff format --check`                                               |
-| Check types                    | `uv run mypy`                       | Strict, over the directories in `[tool.mypy] files`                                                        |
-| Format YAML, JSON and Markdown | `npx prettier --write .`            | pre-commit runs the version `.pre-commit-config.yaml` pins, and CI the one `lint.yaml` pins once #45 lands |
-| Run every hook on every file   | `uv run pre-commit run --all-files` | The checks CI runs from #45 on, apart from hassfest and HACS                                               |
+| Task                           | Command                             | Notes                                                                                       |
+| ------------------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------- |
+| Install the tools              | `mise install`                      |                                                                                             |
+| Install the dependencies       | `uv sync`                           | Every group: `dev`, `lint`, `test` and `typing`                                             |
+| Install the Git hooks          | `uv run pre-commit install`         | Once per clone                                                                              |
+| Run the tests                  | `uv run pytest`                     | Against the Home Assistant release `pyproject.toml` pins                                    |
+| Lint Python                    | `uv run ruff check`                 |                                                                                             |
+| Format Python                  | `uv run ruff format`                | CI's Lint workflow runs `ruff format --check`                                               |
+| Check types                    | `uv run mypy`                       | Strict, over the directories in `[tool.mypy] files`                                         |
+| Format YAML, JSON and Markdown | `npx prettier --write .`            | pre-commit runs the version `.pre-commit-config.yaml` pins, and CI the one `lint.yaml` pins |
+| Run every hook on every file   | `uv run pre-commit run --all-files` | The checks CI runs, apart from pytest, hassfest, HACS and actionlint                        |
 
 There is no root `package.json`, so there is no `format` script. Prettier runs
 through `npx`, as in `home-assistant-robot-vacuum-map`, so it needs Node.js with
 `npx` on the path. Like the precedent, this repository does not pin Node.
 
-pre-commit runs the same tools as CI, which arrives with #45, at the same
-versions, through `uv run` and `npx`; its hooks are all local, so there is no
-second set of versions to keep current. CI does not run pre-commit: it runs the
-tools directly, and it is the gate.
+pre-commit runs the same tools as CI, at the same versions, through `uv run` and
+`npx`; its hooks are all local, so there is no second set of versions to keep
+current. CI does not run pre-commit: it runs the tools directly, and it is the
+gate.
 
 ## Conventions
 
@@ -160,8 +161,11 @@ controller out.
 No UUID, MAC address, serial number, token or address of a real TV appears in
 any tracked file, a diff or a pull request. Captures are sanitized before they
 are committed, and a token is read from a file outside the repository, never
-printed. Secret scanning with push protection is on, and a publication test will
-scan every tracked file for the rest.
+printed. Secret scanning with push protection is on, and
+`tests/test_publication.py` scans every tracked file for the rest: private
+addresses, MAC addresses, e-mail addresses, home directories and token-shaped
+strings. It cannot tell a real UUID or serial number from a made-up one, so
+those rest on the sanitizer and on review.
 
 ### The development machine
 
@@ -199,11 +203,10 @@ repository, and `.github/renovate.json` shapes what it opens:
   integration on its own Python, so the tests stay on its line. The next minor
   moves by hand, with `requires-python`, mypy's `python_version` and ruff's
   `target-version`.
-- **Prettier is pinned in the pre-commit hook**, and from #45 on also in
-  `lint.yaml`'s `PRETTIER_VERSION`. Each pin carries a `# renovate:` comment
-  that a custom manager reads, with the same `depName`, so both move in one pull
-  request. No version is written in prose anywhere else, since Renovate would
-  not move it.
+- **Prettier is pinned twice**, in the pre-commit hook and in `lint.yaml`'s
+  `PRETTIER_VERSION`. Each pin carries a `# renovate:` comment that a custom
+  manager reads, with the same `depName`, so both move in one pull request. No
+  version is written in prose anywhere else, since Renovate would not move it.
 
 ### Dependabot
 
