@@ -26,25 +26,26 @@ you are working on.
 Everything runs from the repository root, after `mise install` has put the
 Python and uv that `.tool-versions` pins on the path.
 
-| Task                           | Command                             | Notes                                                                    |
-| ------------------------------ | ----------------------------------- | ------------------------------------------------------------------------ |
-| Install the tools              | `mise install`                      |                                                                          |
-| Install the dependencies       | `uv sync`                           | Every group: `dev`, `lint`, `test` and `typing`                          |
-| Install the Git hooks          | `uv run pre-commit install`         | Once per clone                                                           |
-| Run the tests                  | `uv run pytest`                     | Against the Home Assistant release `pyproject.toml` pins                 |
-| Lint Python                    | `uv run ruff check`                 |                                                                          |
-| Format Python                  | `uv run ruff format`                | CI runs `ruff format --check`                                            |
-| Check types                    | `uv run mypy`                       | Strict, over the directories in `[tool.mypy] files`                      |
-| Format YAML, JSON and Markdown | `npx prettier@3.10.3 --write .`     | The version `.pre-commit-config.yaml` pins, which Renovate keeps current |
-| Run every hook on every file   | `uv run pre-commit run --all-files` | The same checks CI runs, apart from hassfest and HACS                    |
+| Task                           | Command                             | Notes                                                                                                      |
+| ------------------------------ | ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Install the tools              | `mise install`                      |                                                                                                            |
+| Install the dependencies       | `uv sync`                           | Every group: `dev`, `lint`, `test` and `typing`                                                            |
+| Install the Git hooks          | `uv run pre-commit install`         | Once per clone                                                                                             |
+| Run the tests                  | `uv run pytest`                     | Against the Home Assistant release `pyproject.toml` pins                                                   |
+| Lint Python                    | `uv run ruff check`                 |                                                                                                            |
+| Format Python                  | `uv run ruff format`                | CI's Lint workflow, added by #45, runs `ruff format --check`                                               |
+| Check types                    | `uv run mypy`                       | Strict, over the directories in `[tool.mypy] files`                                                        |
+| Format YAML, JSON and Markdown | `npx prettier --write .`            | pre-commit runs the version `.pre-commit-config.yaml` pins, and CI the one `lint.yaml` pins once #45 lands |
+| Run every hook on every file   | `uv run pre-commit run --all-files` | The checks CI runs from #45 on, apart from hassfest and HACS                                               |
 
 There is no root `package.json`, so there is no `format` script. Prettier runs
-through `npx`, as in `home-assistant-robot-vacuum-map`.
+through `npx`, as in `home-assistant-robot-vacuum-map`, so it needs Node.js with
+`npx` on the path. Like the precedent, this repository does not pin Node.
 
-pre-commit runs the same tools CI runs, at the same versions, through `uv run`
-and `npx`; its hooks are all local, so there is no second set of versions to
-keep current. CI does not run pre-commit: it runs the tools directly, and it is
-the gate.
+pre-commit runs the same tools as CI, which arrives with #45, at the same
+versions, through `uv run` and `npx`; its hooks are all local, so there is no
+second set of versions to keep current. CI does not run pre-commit: it runs the
+tools directly, and it is the gate.
 
 ## Conventions
 
@@ -198,9 +199,11 @@ repository, and `.github/renovate.json` shapes what it opens:
   integration on its own Python, so the tests stay on its line. The next minor
   moves by hand, with `requires-python`, mypy's `python_version` and ruff's
   `target-version`.
-- **Prettier is pinned twice**, in `lint.yaml`'s `PRETTIER_VERSION` and in the
-  pre-commit hook. Each carries a `# renovate:` comment that a custom manager
-  reads, with the same `depName`, so both move in one pull request.
+- **Prettier is pinned in the pre-commit hook**, and from #45 on also in
+  `lint.yaml`'s `PRETTIER_VERSION`. Each pin carries a `# renovate:` comment
+  that a custom manager reads, with the same `depName`, so both move in one pull
+  request. No version is written in prose anywhere else, since Renovate would
+  not move it.
 
 ### Dependabot
 
