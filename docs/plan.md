@@ -1,7 +1,8 @@
 # Plan: a local Samsung Smart TV integration for Home Assistant, written from scratch
 
-- **Status:** draft for Rodrigo's review. Planning only: no integration code
-  exists yet.
+- **Status:** approved by Rodrigo on 2026-12-22, with every recommendation as
+  written ([section 20](#20-open-questions-for-rodrigo)). Planning only: no
+  integration code exists yet.
 - **Date:** 2026-12-22.
 - **Repository:**
   [`kanso-labs/home-assistant-smart-tv`](https://github.com/kanso-labs/home-assistant-smart-tv)
@@ -2236,6 +2237,7 @@ have no upstream).
 ├── custom_components/smart_tv/    section 10.2
 ├── docs/
 │   ├── plan.md                    this file
+│   ├── plan.pt-BR.md              this plan in Portuguese, kept in sync
 │   ├── protocol.md                protocol facts from our own captures (M0)
 │   ├── limitations.md             measured limits of TVs and firmware, dated (M1)
 │   └── manual-test-checklist.md   section 15.6 (M1)
@@ -2850,7 +2852,8 @@ Starts with the spike V12 **[TV]**.
 
 ### 18.4 M3: picture and sound settings
 
-Starts with the spike V5 **[TV]**.
+Builds on the result of V5, which runs in M0 with V4 to V11 (step
+[0.5](#181-m0-foundations-no-release)). V5 is not run again here.
 
 | #   | Title                                         | What it contains                                                                                               | Accepted when                                                                                                                                          |
 | --- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -3021,6 +3024,36 @@ The Q70C is a 2023 model with IP Remote enabled. So:
 Each has a recommendation. Q1, Q2 and Q4 block the first pull request. Q17
 blocks the first step that talks to the TV. Q17 and Q18 were added by the survey
 of other integrations.
+
+**Decided on 2026-12-22.** Rodrigo approved this plan on 2026-12-22 with every
+recommendation as written. The answers are recorded here; the questions below
+are kept as they were asked.
+
+- **Q1:** the domain `smart_tv`, with the name "Smart TV".
+- **Q2:** the repository is onboarded in the organization with the settings of
+  `home-assistant-robot-vacuum-map`. The agent prepares the list and the pull
+  request to `kanso-labs/renovate`; Rodrigo applies whatever needs an owner.
+- **Q3:** MIT.
+- **Q4:** supervised tests on the real TV as in
+  [section 15.5](#155-live-verification-list-for-the-q70c), including one night
+  with the fork's entry disabled.
+- **Q5:** our own protocol clients.
+- **Q6:** `pytest-homeassistant`.
+- **Q7:** mypy in strict mode, pre-commit and `ruff format`.
+- **Q8:** the minimum Home Assistant version is 2026.12.0.
+- **Q9:** cut over at v0.1.0.
+- **Q10:** no tuner channels.
+- **Q11:** the M1 remote is enough.
+- **Q12:** the defaults as recommended.
+- **Q13:** the code owner as in `home-assistant-robot-vacuum-map`
+  (`@rodrigoscna`); the Marketplace catalog one month after v1.0.0.
+- **Q14:** no other TVs.
+- **Q15:** the README alone until v1.0.0.
+- **Q16:** keep the order, with the spike V13 during M2.
+- **Q17:** reuse the fork's IP Control token (option A), copied over SSH from
+  Home Assistant's storage without printing it.
+- **Q18:** continue through M1 even if core gains IP Control, then look again
+  before M3.
 
 **Q1. The integration's domain and name.** The domain is in every entity's
 unique ID, in the folder name and in the Marketplace link; it cannot change

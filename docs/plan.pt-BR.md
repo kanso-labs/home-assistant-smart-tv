@@ -1,7 +1,8 @@
 # Plano: uma integração local de Smart TV Samsung para o Home Assistant, escrita do zero
 
-- **Status:** rascunho para revisão do Rodrigo. Só planejamento: ainda não
-  existe código da integração.
+- **Status:** aprovado pelo Rodrigo em 2026-12-22, com todas as recomendações
+  como estão escritas ([seção 20](#20-perguntas-em-aberto-para-o-rodrigo)). Só
+  planejamento: ainda não existe código da integração.
 - **Data:** 2026-12-22.
 - **Repositório:**
   [`kanso-labs/home-assistant-smart-tv`](https://github.com/kanso-labs/home-assistant-smart-tv)
@@ -2363,6 +2364,7 @@ formatação de um upstream; nós não temos upstream).
 ├── custom_components/smart_tv/    seção 10.2
 ├── docs/
 │   ├── plan.md                    este plano (o original em inglês)
+│   ├── plan.pt-BR.md              este arquivo, mantido em sincronia com o original
 │   ├── protocol.md                fatos de protocolo das nossas próprias capturas (M0)
 │   ├── limitations.md             limites medidos de TVs e firmwares, com data (M1)
 │   └── manual-test-checklist.md   seção 15.6 (M1)
@@ -3001,7 +3003,8 @@ Começa com o spike V12 **[TV]**.
 
 ### 18.4 M3: configurações de imagem e som
 
-Começa com o spike V5 **[TV]**.
+Parte do resultado do V5, que é executado no M0 junto com o V4 ao V11 (passo
+[0.5](#181-m0-fundações-sem-release)). O V5 não é executado de novo aqui.
 
 | #   | Título                                        | O que contém                                                                                                                   | Aceito quando                                                                                                                                                                 |
 | --- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -3180,6 +3183,36 @@ habilitado. Então:
 Cada uma tem uma recomendação. A Q1, a Q2 e a Q4 bloqueiam a primeira pull
 request. A Q17 bloqueia o primeiro passo que fala com a TV. A Q17 e a Q18 foram
 acrescentadas pelo levantamento das outras integrações.
+
+**Decidido em 2026-12-22.** O Rodrigo aprovou este plano em 2026-12-22 com todas
+as recomendações como estão escritas. As respostas ficam registradas aqui; as
+perguntas abaixo são mantidas como foram feitas.
+
+- **Q1:** o domínio `smart_tv`, com o nome "Smart TV".
+- **Q2:** o repositório entra na organização com as configurações do
+  `home-assistant-robot-vacuum-map`. O agente prepara a lista e a pull request
+  para o `kanso-labs/renovate`; o Rodrigo aplica o que precisa de um owner.
+- **Q3:** MIT.
+- **Q4:** testes supervisionados na TV real como na
+  [seção 15.5](#155-lista-de-verificações-ao-vivo-na-q70c), incluindo uma
+  noite com a entrada do fork desabilitada.
+- **Q5:** nossos próprios clientes de protocolo.
+- **Q6:** `pytest-homeassistant`.
+- **Q7:** mypy em modo strict, pre-commit e `ruff format`.
+- **Q8:** a versão mínima do Home Assistant é a 2026.12.0.
+- **Q9:** a troca acontece na v0.1.0.
+- **Q10:** sem canais do sintonizador.
+- **Q11:** o controle remoto do M1 basta.
+- **Q12:** os padrões como recomendados.
+- **Q13:** o code owner como no `home-assistant-robot-vacuum-map`
+  (`@rodrigoscna`); o catálogo do Marketplace um mês depois da v1.0.0.
+- **Q14:** nenhuma outra TV.
+- **Q15:** só o README até a v1.0.0.
+- **Q16:** manter a ordem, com o spike V13 durante o M2.
+- **Q17:** reusar o token de IP Control do fork (opção A), copiado por SSH do
+  armazenamento do Home Assistant sem imprimi-lo.
+- **Q18:** continuar até o fim do M1 mesmo se o core ganhar IP Control, e olhar
+  de novo antes do M3.
 
 **Q1. O domínio e o nome da integração.** O domínio está no ID único de toda
 entidade, no nome da pasta e no link do Marketplace; ele não pode mudar depois
