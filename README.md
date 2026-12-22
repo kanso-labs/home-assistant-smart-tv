@@ -6,4 +6,5 @@ remote, apps, and picture and sound settings. It is written from scratch, with
 the domain `smart_tv`.
 
 This is a work in progress, and there is no integration code yet. The work is
-tracked on the [Kanso Labs project](https://github.com/orgs/kanso-labs/projects/12).
+tracked on the
+[Kanso Labs project](https://github.com/orgs/kanso-labs/projects/12).
