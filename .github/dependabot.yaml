@@ -1,0 +1,32 @@
+# Dependabot raises security updates here and nothing else. Renovate owns
+# version updates, and open-pull-requests-limit: 0 is what turns Dependabot's
+# off while leaving its security updates running. schedule is required by the
+# schema and does nothing for a security update.
+#
+# Both entries are typed `deps`, which releases nothing. manifest.json has no
+# requirements, so nothing Dependabot can update ships to an installed
+# instance: the uv entry covers development tools only, and GitHub Actions run
+# only in CI. If the manifest ever gains a requirement, its fixes have to be
+# typed `fix` so they release, as the precedent's are.
+#
+# No labels are set, so Dependabot adds its own `dependencies` and ecosystem
+# labels. An ecosystem without an entry here keeps Dependabot's default title
+# prefix, which is why every ecosystem a security update can arrive for has one.
+#
+# `.yaml` like every other file here: Dependabot reads either spelling.
+updates:
+  - commit-message:
+      prefix: deps
+    directory: /
+    open-pull-requests-limit: 0
+    package-ecosystem: github-actions
+    schedule:
+      interval: weekly
+  - commit-message:
+      prefix: deps
+    directory: /
+    open-pull-requests-limit: 0
+    package-ecosystem: uv
+    schedule:
+      interval: weekly
+version: 2
