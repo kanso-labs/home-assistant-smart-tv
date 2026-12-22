@@ -1,0 +1,42 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "datasourceTemplate": "{{{datasource}}}",
+      "description": "Tool versions pinned in a workflow, annotated above their env value",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yaml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+_VERSION: '(?<currentValue>[^']+)'"
+      ]
+    },
+    {
+      "customType": "regex",
+      "datasourceTemplate": "{{{datasource}}}",
+      "description": "The Prettier version the pre-commit hook runs through npx, annotated above its entry. It carries the same depName as lint.yaml's PRETTIER_VERSION, so Renovate moves both in one pull request.",
+      "managerFilePatterns": ["/^\\.pre-commit-config\\.yaml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+- entry: npx --yes \\S+?@(?<currentValue>\\S+)"
+      ]
+    }
+  ],
+  "description": "local>kanso-labs/.github:renovate-config is the organization's shared Renovate preset, holding the settings that have to hold in every kanso-labs repository. It is listed last because a later preset wins a conflict with an earlier one: moved ahead of config:recommended it would be overridden by the very preset it exists to correct. This file is merged over the runner's config.js rather than inheriting from it, so extending the preset here is what carries an organization-wide setting into this repository at all. See the README in kanso-labs/.github.",
+  "extends": ["config:recommended", "local>kanso-labs/.github:renovate-config"],
+  "packageRules": [
+    {
+      "description": "The hassfest image, homeassistant and pytest-homeassistant all name one Home Assistant release, so they move to the next one in one pull request. The hassfest image and pytest-homeassistant also carry every beta, tagged 2026.10.0b0 and the like, but Renovate's docker and PEP 440 versionings both read the b0 as a prerelease and offer only stable releases while the current version is one, so neither moves to a beta.",
+      "groupName": "Home Assistant",
+      "matchPackageNames": [
+        "ghcr.io/home-assistant/hassfest",
+        "homeassistant",
+        "pytest-homeassistant"
+      ]
+    },
+    {
+      "description": "Home Assistant runs the integration on its own Python, and 2026.12 declares Python 3.14 alone. The tests, lint and type check run on .tool-versions' Python, so a new minor there would test on a Python no Home Assistant ships. Patches still come through. The next minor moves by hand, with the Home Assistant bump that adopts it, together with pyproject.toml's requires-python, mypy's python_version and ruff's target-version. It matches the dependency name: Renovate's asdf manager looks Python up as the GitHub tags of python/cpython, so a rule on matchPackageNames python would match nothing, as the precedent found.",
+      "enabled": false,
+      "matchDepNames": ["python"],
+      "matchUpdateTypes": ["major", "minor"]
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+# Development tooling only. The integration itself is not a Python package:
+# Home Assistant loads it from custom_components/ and installs what
+# manifest.json lists, so nothing here is ever built or published, and this
+# version never moves. The integration's version is manifest.json's, which
+# release-please owns.
+[project]
+name = "home-assistant-smart-tv"
+requires-python = ">=3.14.2"
+version = "0.0.0"
+
+# One group per CI job, so each job installs only what it runs: the lint job
+# installs ruff alone, the type check does not install the test harness, and the
+# test job does not install mypy. A plain `uv run` installs every group, which
+# is what a local run and pre-commit want.
+[dependency-groups]
+dev = [
+  # Runs the hooks in .pre-commit-config.yaml. The hooks themselves call the
+  # tools pinned in the other groups, so there is one set of versions.
+  "pre-commit==4.7.0",
+  # end-of-file-fixer, trailing-whitespace-fixer, check-merge-conflict and
+  # check-added-large-files, called by pre-commit as local hooks.
+  "pre-commit-hooks==6.0.0",
+]
+lint = ["ruff==0.17.8"]
+test = [
+  # The Home Assistant release the tests run against, which the hassfest image
+  # in lint.yaml will also name. pytest-homeassistant is Home Assistant's own
+  # test harness, published from its core repository under the same version,
+  # and it pins homeassistant to that release itself. Both are named so the
+  # release reads the same in each place Renovate moves it, and it moves them
+  # together.
+  "homeassistant==2026.12.3",
+  "pytest-homeassistant==2026.12.3",
+  # Measures the coverage the test workflow uploads. The harness already pulls
+  # it in, but the workflow depends on its flags, so it is pinned here rather
+  # than left to whatever the harness happens to require.
+  "pytest-cov==7.1.0",
+]
+typing = [
+  # mypy reads Home Assistant's own type hints, so it needs the same release
+  # the tests run against.
+  "homeassistant==2026.12.3",
+  "mypy==2.5.0",
+]
+
+# Strict, as the Platinum rule strict-typing asks, over every file mypy reads.
+# Each directory joins `files` in the pull request that creates it: mypy fails
+# on a path that does not exist, and on a run that finds no Python at all.
+# custom_components/smart_tv arrives with the first integration code, and
+# scripts with the capture script.
+[tool.mypy]
+files = ["tests"]
+python_version = "3.14"
+strict = true
+warn_unreachable = true
+
+# pytest-homeassistant's own settings. Its hass fixture enables custom
+# integrations by itself. respx's pytest plugin is turned off so that Home
+# Assistant can install its httpx alias before respx is imported.
+[tool.pytest.ini_options]
+addopts = "-p no:respx"
+asyncio_default_fixture_loop_scope = "function"
+asyncio_mode = "auto"
+pythonpath = ["."]
+testpaths = ["tests"]
+
+# The workflow passes --cov and the report path, so a plain `uv run pytest`
+# stays fast and prints no table. What is measured is set here, so both agree:
+# `source` counts a module no test imports as zero rather than leaving it out of
+# the total, and branch coverage is reported beside line coverage.
+[tool.coverage.run]
+branch = true
+source = ["custom_components/smart_tv"]
+
+# ruff both lints and formats here: unlike the precedent, this repository
+# follows no upstream whose formatting it has to keep.
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+
+# The precedent's set, which is Home Assistant Core's correctness, async,
+# logging and security subset, plus import sorting. The precedent's one waiver,
+# B904, was its upstream's style and is not taken.
+[tool.ruff.lint]
+select = [
+  "F", # pyflakes
+  "E9", # syntax/runtime errors
+  "B", # flake8-bugbear
+  "ASYNC", # flake8-async
+  "I", # isort
+  "PLE", # pylint errors
+  "G", # flake8-logging-format
+  "LOG", # flake8-logging
+  "PIE", # flake8-pie
+  "RUF012", # mutable class attributes
+  "RUF021", # parenthesize chained and/or
+  "RUF100", # unused noqa directives
+  "SIM105", # contextlib.suppress
+  "TRY201", # bare raise
+  "TRY400", # logging.exception inside except
+  "T100", # debugger breakpoints
+  "T20", # print statements
+  "UP006", # PEP 585 generic types
+  "UP035", # deprecated typing imports
+  "UP041", # builtin TimeoutError
+  "UP045", # PEP 604 Optional
+  "DTZ003", # datetime.utcnow()
+  "DTZ004", # datetime.utcfromtimestamp()
+  "DTZ011", # date.today()
+  # Home Assistant Core's Bandit security subset, and silent try-except-pass.
+  "S102",
+  "S103",
+  "S107",
+  "S108",
+  "S110",
+  "S301",
+  "S306",
+  "S307",
+  "S313",
+  "S314",
+  "S315",
+  "S316",
+  "S317",
+  "S318",
+  "S319",
+  "S601",
+  "S602",
+  "S604",
+  "S608",
+  "S609",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S107"]
+
+[tool.uv]
+default-groups = ["dev", "lint", "test", "typing"]
+package = false

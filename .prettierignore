@@ -1,0 +1,12 @@
+# Written by release-please, in a style of its own. Formatting it only holds
+# until the next release rewrites it, and release-please reads the file back to
+# work out where the next entry goes, so reformatting is churn at best.
+CHANGELOG.md
+
+# The licence, left exactly as written: the organization's text, byte for byte.
+LICENSE.md
+
+# Written by tools, not by hand: syrupy's snapshots, and the sanitized captures
+# of a real TV, which stay exactly as the capture script wrote them.
+tests/fixtures/
+tests/snapshots/
