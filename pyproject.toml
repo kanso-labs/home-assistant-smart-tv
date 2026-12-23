@@ -53,14 +53,13 @@ typing = [
 # Strict, as the Platinum rule strict-typing asks, over every file mypy reads.
 # Each directory joins `files` in the pull request that creates it: mypy fails
 # on a path that does not exist, and on a run that finds no Python at all.
-# scripts joins with the capture script.
 #
 # custom_components has no __init__.py, as Home Assistant expects, so mypy is
 # told to name modules from the repository root: the integration is then
 # custom_components.smart_tv, as the tests import it, rather than smart_tv too.
 [tool.mypy]
 explicit_package_bases = true
-files = ["custom_components/smart_tv", "tests"]
+files = ["custom_components/smart_tv", "scripts", "tests"]
 python_version = "3.14"
 strict = true
 warn_unreachable = true

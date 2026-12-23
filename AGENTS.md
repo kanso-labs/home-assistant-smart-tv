@@ -14,13 +14,13 @@ The work is tracked as issues on the organization's
 one pull request. Nothing in this repository holds the roadmap; read the issue
 you are working on.
 
-| Path                         | What it is                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------- |
-| `custom_components/smart_tv` | The integration                                                                 |
-| `tests/`                     | pytest, through Home Assistant's own `pytest-homeassistant`                     |
-| `.github/workflows`          | `Lint` and `Test`, each ending in a job of that name for the ruleset to require |
-| `scripts/capture.py`         | The capture script for a live TV, once it lands                                 |
-| `docs/protocol.md`           | Protocol facts from our own captures of a live TV, once written                 |
+| Path                         | What it is                                                                       |
+| ---------------------------- | -------------------------------------------------------------------------------- |
+| `custom_components/smart_tv` | The integration                                                                  |
+| `tests/`                     | pytest, through Home Assistant's own `pytest-homeassistant`                      |
+| `.github/workflows`          | `Lint` and `Test`, each ending in a job of that name for the ruleset to require  |
+| `scripts/capture.py`         | The capture script for a live TV: standard library only, sanitizes at the source |
+| `docs/protocol.md`           | Protocol facts from our own captures of a live TV, once written                  |
 
 ## Commands
 
@@ -148,13 +148,15 @@ comment and in `docs/protocol.md`.
 ### Probe a setting safely
 
 Record the original value, make the smallest reversible change, read it back,
-restore the original, read again.
+restore the original, read again. `scripts/capture.py probe` does exactly this,
+and asks at the keyboard before each write.
 
 ### No pairing without a person
 
 No script, test or agent calls `createAccessToken` unless the TV's owner asked
 for it in that session: it puts a prompt on the screen and may sign another
-controller out.
+controller out. `scripts/capture.py` pairs only through its `pair` command, and
+only when started with `--allow-pairing`; a test holds it to that.
 
 ### No identifier of a real TV in the repository
 
@@ -165,7 +167,9 @@ printed. Secret scanning with push protection is on, and
 `tests/test_publication.py` scans every tracked file for the rest: private
 addresses, MAC addresses, e-mail addresses, home directories and token-shaped
 strings. It cannot tell a real UUID or serial number from a made-up one, so
-those rest on the sanitizer and on review.
+those rest on the sanitizer in `scripts/capture.py`, which replaces them by
+fixed fake values and refuses to write a file in which one survives, and on
+review.
 
 ### The development machine
 
