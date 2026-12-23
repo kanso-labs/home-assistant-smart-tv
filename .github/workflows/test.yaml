@@ -30,14 +30,26 @@ jobs:
       - name: Set up mise
         uses: jdx/mise-action@v5.6.2
 
-      # Below 95% the job fails: the Silver rule test-coverage, enforced here
-      # rather than in pyproject.toml so a local run of one test file is not
-      # failed for the modules it never meant to cover.
       - name: Run tests
         run: >-
           uv run --locked --no-default-groups --group test pytest
           --cov=custom_components/smart_tv --cov-report=term
-          --cov-report=xml:coverage/cobertura-coverage.xml --cov-fail-under=95
+          --cov-report=xml:coverage/cobertura-coverage.xml
+          --cov-report=json:coverage/coverage.json
+
+      # The Silver rule test-coverage, per module rather than in total, so a
+      # poorly tested module cannot hide behind well tested ones. Lines and
+      # branches count together, as coverage.py reports them. Enforced here rather
+      # than in pyproject.toml, so a local run of one test file is not failed
+      # for the modules it never meant to cover.
+      - name: Check coverage of every module
+        run: |
+          below=$(jq -r '.files | to_entries[] | select(.value.summary.percent_covered < 95) | "\(.key): \(.value.summary.percent_covered_display)%"' coverage/coverage.json)
+          if [[ -n "${below}" ]]; then
+            echo "Below 95% coverage:"
+            echo "${below}"
+            exit 1
+          fi
 
       # fail-on-error is false because the action's default, true, makes this
       # step wait up to 160 seconds for a service GitHub ships as public preview

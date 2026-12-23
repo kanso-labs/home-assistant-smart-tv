@@ -115,7 +115,7 @@ def test_no_tracked_file_holds_anything_private() -> None:
 
 # `uses:` in a workflow: a local path, a Docker image or an action at a ref.
 USES = re.compile(r"^\s*(?:-\s+)?uses:\s*['\"]?([^\s'\"#]+)", re.MULTILINE)
-PINNED = re.compile(r"^(?:\./.+|docker://[^:@\s]+:\d+(?:\.\d+)+|[\w.-]+/[\w./-]+@v?\d+\.\d+\.\d+)$")
+PINNED = re.compile(r"^(?:\./.+|docker://[^:@\s]+:\d+\.\d+\.\d+|[\w.-]+/[\w./-]+@v?\d+\.\d+\.\d+)$")
 
 
 def test_workflow_actions_are_pinned() -> None:
@@ -138,6 +138,8 @@ def test_workflow_actions_are_pinned() -> None:
         ("actions/checkout@v7.0", False),
         ("actions/checkout@main", False),
         ("docker://ghcr.io/hacs/action:main", False),
+        ("docker://ghcr.io/hacs/action:2.0", False),
+        ("docker://ghcr.io/home-assistant/hassfest:2026.12", False),
     ],
 )
 def test_pin_rule(ref: str, pinned: bool) -> None:
