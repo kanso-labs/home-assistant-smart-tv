@@ -148,8 +148,9 @@ comment and in `docs/protocol.md`.
 ### Probe a setting safely
 
 Record the original value, make the smallest reversible change, read it back,
-restore the original, read again. `scripts/capture.py probe` does exactly this,
-and asks at the keyboard before each write.
+restore the original, read again. `scripts/capture.py probe` does exactly this:
+it asks at the keyboard before the change, and restores the original without
+asking, whatever stops the probe after the change.
 
 ### No pairing without a person
 

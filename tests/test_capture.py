@@ -10,6 +10,7 @@ to catch.
 import argparse
 import http.client
 import json
+import os
 import ssl
 import stat
 from collections.abc import Iterator
@@ -485,7 +486,8 @@ def test_certs_records_an_unreachable_port(tmp_path: Path) -> None:
 def test_probe_reads_writes_reads_restores_and_reads(tmp_path: Path) -> None:
     """The five steps, in order, with the original restored."""
     tv = FakeTv()
-    context = make_context(tv, tmp_path, answers=iter(["y", "n", "y"]))
+    # One answer only: the restore never asks.
+    context = make_context(tv, tmp_path, answers=iter(["y"]))
 
     path = capture.command_probe(context, "backlightControl", "backlight", "21", "home")
 
@@ -502,7 +504,6 @@ def test_probe_reads_writes_reads_restores_and_reads(tmp_path: Path) -> None:
     assert record["steps"][3]["params"]["backlight"] == 20
     assert record["restored"] is True
     assert tv.settings["backlight"] == 20
-    assert "The original has to be restored before the probe ends." in context.said  # type: ignore[attr-defined]
 
 
 def test_probe_declined_changes_nothing(tmp_path: Path) -> None:
@@ -529,13 +530,13 @@ def test_probe_warns_when_the_original_does_not_come_back(tmp_path: Path) -> Non
             request["params"]["backlight"] = 19
         return original_post(json.dumps(request).encode())
 
-    context = make_context(tv, tmp_path, answers=iter(["y", "y"]))
+    context = make_context(tv, tmp_path, answers=iter(["y"]))
     context.ip_control = capture.IpControl(stuck, TOKEN)
 
-    record = json.loads(
-        capture.command_probe(context, "backlightControl", "backlight", "21", "home").read_text(encoding="utf-8")
-    )
+    with pytest.raises(capture.CaptureError, match="by hand"):
+        capture.command_probe(context, "backlightControl", "backlight", "21", "home")
 
+    record = json.loads((context.out / "home-probe-backlightControl.json").read_text(encoding="utf-8"))
     assert record["restored"] is False
     assert any(line.startswith("Warning:") for line in context.said)  # type: ignore[attr-defined]
 
@@ -647,8 +648,14 @@ def test_main_reports_a_refusal(tmp_path: Path, capsys: pytest.CaptureFixture[st
 
 def namespace(command: str = "read", **values: Any) -> argparse.Namespace:
     """Parsed arguments, as the command line would give them."""
-    defaults = {"host": HOST, "token_file": None, "state_file": Path("/nonexistent/state.json"), "out": Path("out")}
-    return argparse.Namespace(command=command, allow_pairing=False, **{**defaults, **values})
+    defaults = {
+        "allow_pairing": False,
+        "host": HOST,
+        "out": Path("out"),
+        "state_file": Path("/nonexistent/state.json"),
+        "token_file": None,
+    }
+    return argparse.Namespace(command=command, **{**defaults, **values})
 
 
 def test_build_context_needs_a_host() -> None:
@@ -812,3 +819,258 @@ def test_http_get_json(connections: type[FakeConnection]) -> None:
     connections.status = 404
     with pytest.raises(capture.CaptureError, match="404"):
         get("/api/v2/")
+
+
+# --------------------------------------------------------------------------
+# Review of PR #108: each of these failed before its fix.
+
+BARE_MAC = "".join(["a4", "30", "b1", "0c", "11", "22"])
+DOTTED_MAC = ".".join(["a430", "b10c", "1122"])
+DASHED_MAC = "-".join(["a4", "30", "b1", "0c", "11", "22"])
+SLASHY_TOKEN = "Ab3d" + "Ef9hIj+kL/mn"
+NAMED_HOST = "Samsung-TV" + ".lan"
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"x": BARE_MAC},
+        {"bt": BARE_MAC.upper()},
+        {"x": DOTTED_MAC},
+        {"x": DASHED_MAC},
+        {"url": "https://h/?t=" + "Ab3dEf9hIj%2BkL%2Fmn"},
+        {"url": "https://h/?t=" + "Ab3dEf9hIj%2bkL%2fmn"},
+        {"text": SLASHY_TOKEN.upper()},
+        {"header": "Host: " + NAMED_HOST.lower() + ":8001"},
+        {"access_token": "zzzz" + "zzzzzzzz"},
+        {"token": "zz" + "zzzzzz"},
+        {"Authorization": "Bearer " + "zzzzzzzz"},
+        {"SerialNo": "Z" + "9A8B7C6"},
+        {"serial_number": "Z" + "9A8B7C6"},
+        {"SERIALNUMBER": "Z" + "9A8B7C6"},
+        {"duid": "abc" + "123"},
+        {"UUID": "abc" + "123"},
+        {"BSSID": "zz" + "zz"},
+    ],
+)
+def test_sanitizer_catches_identifier_variants(tmp_path: Path, record: dict[str, str]) -> None:
+    """No variant of an identifier, or value under a sensitive key, is written."""
+    sanitizer = capture.Sanitizer(secrets=[SLASHY_TOKEN], hosts=[NAMED_HOST])
+
+    text = capture.write_json(tmp_path / "out.json", record, sanitizer).read_text(encoding="utf-8")
+
+    for real in record.values():
+        assert real not in text
+        assert real.lower() not in text.lower()
+    assert sanitizer.leftovers(text) == []
+
+
+@pytest.mark.parametrize(
+    "survivor",
+    [
+        BARE_MAC,
+        BARE_MAC.upper(),
+        DOTTED_MAC,
+        DASHED_MAC.upper(),
+        "fe80::" + "1a2b:3c4d:5e6f:7a8b",
+        SLASHY_TOKEN.lower(),
+        "Ab3dEf9hIj%2BkL%2Fmn",
+        "Ab3dEf9hIj+kL\\/mn",
+        NAMED_HOST.upper(),
+    ],
+)
+def test_leftovers_finds_every_variant(survivor: str) -> None:
+    """The survivor check looks for everything the sanitizer replaces."""
+    sanitizer = capture.Sanitizer(secrets=[SLASHY_TOKEN], hosts=[NAMED_HOST])
+
+    assert sanitizer.leftovers(f'{{"x": "{survivor}"}}') != []
+
+
+def test_leftovers_passes_the_fake_values() -> None:
+    """The sanitizer's own output is not a survivor."""
+    sanitizer = capture.Sanitizer(secrets=[SLASHY_TOKEN], hosts=[NAMED_HOST])
+    record = {"a": BARE_MAC, "b": UUID, "c": OTHER_IP, "d": "fe80::" + "1", "e": NAMED_HOST, "f": SLASHY_TOKEN}
+
+    assert sanitizer.leftovers(json.dumps(sanitizer.value(record))) == []
+
+
+def test_one_mac_in_three_forms_maps_to_one_fake() -> None:
+    """Colons, dots or bare digits: one MAC address, one fake value."""
+    clean = capture.Sanitizer().value({"a": DASHED_MAC, "b": DOTTED_MAC, "c": BARE_MAC.upper(), "wifiMac": BARE_MAC})
+
+    assert set(clean.values()) == {"00:00:5E:00:53:01"}
+
+
+class Interrupted(BaseException):
+    """Stands for any exception at all, KeyboardInterrupt included."""
+
+
+def failing_tv(tv: FakeTv, fail_on: int, error: BaseException) -> capture.Post:
+    """The fake TV's transport, raising on the nth request after applying it."""
+    count = 0
+
+    def post(body: bytes) -> bytes:
+        nonlocal count
+        count += 1
+        answer = tv.post(body)
+        if count == fail_on:
+            raise error
+        return answer
+
+    return post
+
+
+@pytest.mark.parametrize(
+    ("fail_on", "error"),
+    [
+        (2, TimeoutError()),  # the write was applied, its answer lost
+        (3, capture.CaptureError("bad read-back")),  # the read-back fails
+        (3, KeyboardInterrupt()),  # Ctrl-C during the read-back
+        (2, Interrupted()),  # anything else
+    ],
+)
+def test_probe_restores_on_every_path(tmp_path: Path, fail_on: int, error: BaseException) -> None:
+    """Whatever stops the probe after the write, the original is written back and read."""
+    tv = FakeTv()
+    context = make_context(tv, tmp_path, answers=iter(["y"]))
+    context.ip_control = capture.IpControl(failing_tv(tv, fail_on, error), TOKEN)
+
+    with pytest.raises(capture.CaptureError, match="was restored"):
+        capture.command_probe(context, "backlightControl", "backlight", "21", "home")
+
+    assert tv.settings["backlight"] == 20
+    assert tv.requests[-2]["params"] == {"AccessToken": TOKEN, "backlight": 20}
+    assert tv.requests[-1]["params"] == {"AccessToken": TOKEN}
+    record = json.loads((context.out / "home-probe-backlightControl.json").read_text(encoding="utf-8"))
+    assert record["restored"] is True
+    assert "stopped" in [step["step"] for step in record["steps"]]
+
+
+@pytest.mark.parametrize("error", [EOFError(), KeyboardInterrupt()])
+def test_probe_closed_input_or_ctrl_c_at_the_prompt_changes_nothing(tmp_path: Path, error: BaseException) -> None:
+    """No answer to the write prompt is a no: nothing is written to the TV."""
+    tv = FakeTv()
+    context = make_context(tv, tmp_path)
+
+    def ask(prompt: str) -> str:
+        raise error
+
+    context.ask = ask
+
+    record = json.loads(
+        capture.command_probe(context, "backlightControl", "backlight", "21", "home").read_text(encoding="utf-8")
+    )
+
+    assert record["steps"][-1] == {"step": "declined"}
+    assert all(set(request["params"]) == {"AccessToken"} for request in tv.requests)
+
+
+def test_probe_reports_a_failed_restore(tmp_path: Path) -> None:
+    """A restore that fails says what to set by hand, and fails the run."""
+    tv = FakeTv()
+    context = make_context(tv, tmp_path, answers=iter(["y"]))
+    context.ip_control = capture.IpControl(failing_tv(tv, 4, TimeoutError()), TOKEN)
+
+    with pytest.raises(capture.CaptureError, match="by hand"):
+        capture.command_probe(context, "backlightControl", "backlight", "21", "home")
+
+    record = json.loads((context.out / "home-probe-backlightControl.json").read_text(encoding="utf-8"))
+    assert record["restored"] is False
+    assert record["steps"][-1] == {"error": "TimeoutError", "step": "restore failed"}
+    assert any("by hand" in line for line in context.said)  # type: ignore[attr-defined]
+
+
+def test_private_files_are_never_wider_than_0600(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The temporary file is 0600 before it gets its name, and is renamed whole."""
+    modes: list[int] = []
+    real_replace = os.replace
+
+    def replace(source: Any, target: Any) -> None:
+        modes.append(stat.S_IMODE(os.stat(source).st_mode))
+        if Path(target).name == "token":
+            assert Path(source).read_text(encoding="utf-8") == TOKEN + "\n"
+        real_replace(source, target)
+
+    monkeypatch.setattr(os, "replace", replace)
+    token_file = tmp_path / "secret" / "token"
+    context = make_context(
+        FakeTv(), tmp_path, token=None, allow_pairing=True, ip_allow_pairing=True, token_file=token_file
+    )
+
+    # The most permissive umask, so only the mode the file is created with counts.
+    previous = os.umask(0)
+    try:
+        capture.command_pair(context)
+        capture.save_state(tmp_path / "state.json", {"fingerprints": {}})
+    finally:
+        os.umask(previous)
+
+    assert modes == [0o600, 0o600]
+    assert sorted(path.name for path in token_file.parent.iterdir()) == ["token"]
+
+
+def test_pair_never_overwrites_a_token_file(tmp_path: Path) -> None:
+    """An existing token file, perhaps the one the integration in use holds, is kept."""
+    tv = FakeTv()
+    token_file = tmp_path / "token"
+    token_file.write_text("kept\n", encoding="utf-8")
+    context = make_context(tv, tmp_path, token=None, allow_pairing=True, ip_allow_pairing=True, token_file=token_file)
+
+    with pytest.raises(capture.CaptureError, match="never overwrites"):
+        capture.command_pair(context)
+
+    assert token_file.read_text(encoding="utf-8") == "kept\n"
+    assert tv.methods == []
+
+
+def test_pair_needs_a_recorded_certificate(tmp_path: Path) -> None:
+    """Pairing runs only over a certificate `certs` recorded."""
+    state = tmp_path / "state.json"
+    arguments = namespace("pair", state_file=state, allow_pairing=True, token_file=tmp_path / "token")
+
+    with pytest.raises(capture.CaptureError, match="certs"):
+        capture.build_context(arguments, {})
+
+    capture.save_state(state, {"fingerprints": {f"{HOST}:1516": "aa"}})
+    assert capture.build_context(arguments, {}).allow_pairing is True
+
+
+def test_https_post_without_a_recorded_certificate_sends_nothing(connections: type[FakeConnection]) -> None:
+    """With no fingerprint to compare, nothing goes out."""
+    with pytest.raises(capture.CaptureError, match="no certificate recorded"):
+        capture.https_post(HOST, 1516, None)(b"{}")
+
+    assert connections.sent == []
+
+
+@pytest.mark.parametrize("error", [ConnectionResetError(f"reset by {HOST}"), EOFError(), KeyboardInterrupt()])
+def test_main_reports_other_failures_without_their_message(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], error: BaseException
+) -> None:
+    """Any failure ends in one line naming its kind, and nothing it carried."""
+
+    def fail(arguments: argparse.Namespace, environ: dict[str, str]) -> capture.Context:
+        raise error
+
+    assert capture.main(["certs"], {}, fail) == 2
+
+    err = capsys.readouterr().err
+    assert err == f"capture: stopped by {type(error).__name__}\n"
+    assert HOST not in err
+
+
+def test_capture_files_are_written_atomically(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A write that fails part-way leaves the previous file whole and no temporary file."""
+    path = tmp_path / "out.json"
+    capture.write_json(path, {"a": 1}, capture.Sanitizer())
+
+    def broken(descriptor: int) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "fsync", broken)
+
+    with pytest.raises(OSError, match="disk full"):
+        capture.write_json(path, {"a": 2}, capture.Sanitizer())
+
+    assert json.loads(path.read_text(encoding="utf-8")) == {"a": 1}
+    assert [p.name for p in tmp_path.iterdir()] == ["out.json"]

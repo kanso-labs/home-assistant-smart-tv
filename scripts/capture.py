@@ -41,6 +41,7 @@ import socket
 import ssl
 import sys
 import time
+import urllib.parse
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -92,7 +93,14 @@ class CaptureError(Exception):
 
 
 UUID = re.compile(r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\b")
-MAC = re.compile(r"(?<![0-9A-Fa-f:-])[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:-])")
+# A MAC address in each form a device writes one: six pairs with colons or
+# dashes, three dotted groups of four, or twelve bare hex digits. The bare form
+# also catches some other 12-digit hex values, which is the safe mistake.
+MAC = re.compile(
+    r"(?<![0-9A-Za-z:.-])(?:[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}"
+    r"|[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}"
+    r"|[0-9A-Fa-f]{12})(?![0-9A-Za-z:.-])"
+)
 IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 # Either all eight groups, or compressed with `::`, so that a time such as
 # 12:00:00 or a MAC address is not taken for one.
@@ -101,10 +109,15 @@ IPV6 = re.compile(
     r"|(?:[0-9A-Fa-f]{1,4}:)+:(?:[0-9A-Fa-f]{1,4}:)*[0-9A-Fa-f]{1,4})(?![0-9A-Fa-f:])"
 )
 
-# Keys whose whole value identifies the TV, its owner or a credential, compared
-# without case. Their values are replaced whatever they look like.
-SECRET_KEYS = {"accesstoken", "token", "auth", "authorization"}
-SERIAL_KEYS = {"serialnumber", "serial", "sn"}
+# Keys are compared after lowercasing and dropping everything but letters and
+# digits, so `access_token`, `AccessToken` and `access-token` are one key. A
+# key that contains one of these words has its whole value replaced, whatever
+# the value looks like.
+SECRET_WORDS = ("token", "auth", "secret", "password", "passwd")
+SERIAL_WORDS = ("serial",)
+SERIAL_KEYS = {"sn", "serialno"}
+ID_KEYS = {"duid", "uuid", "udn", "deviceid"}
+MAC_WORDS = ("mac", "bssid")
 NAME_KEYS = {"name", "devicename", "friendlyname", "ssid"}
 # Keys under which `name` is a fact about software, not the owner's label.
 NAME_KEPT_UNDER = {"application", "applications", "app", "apps"}
@@ -112,6 +125,33 @@ NAME_KEPT_UNDER = {"application", "applications", "app", "apps"}
 FAKE_TOKEN = "REDACTED-TOKEN"
 FAKE_NAME = "Smart TV"
 FAKE_HOST = "tv.example"
+FAKE_UUID_PREFIX = "00000000-0000-4000-8000-"
+FAKE_MAC_PREFIX = "00:00:5E:00:53:"
+FAKE_IPV4_PREFIX = "192.0.2."
+FAKE_IPV6_PREFIX = "2001:db8::"
+
+
+def normal_key(key: str) -> str:
+    """A key lowercased, with everything but letters and digits dropped."""
+    return re.sub(r"[^a-z0-9]", "", key.lower())
+
+
+def spellings(value: str) -> set[str]:
+    """The ways a value can appear in text: as given, URL-encoded, JSON-escaped."""
+    escaped = json.dumps(value)[1:-1]
+    return {
+        value,
+        urllib.parse.quote(value, safe=""),
+        urllib.parse.quote_plus(value, safe=""),
+        escaped,
+        escaped.replace("/", "\\/"),
+    }
+
+
+def any_case(values: list[str]) -> re.Pattern[str] | None:
+    """One pattern matching every spelling of the values, in any case."""
+    every = sorted({spelling for value in values if value for spelling in spellings(value)}, key=len, reverse=True)
+    return re.compile("|".join(re.escape(spelling) for spelling in every), re.IGNORECASE) if every else None
 
 
 @dataclass
@@ -129,58 +169,81 @@ class Sanitizer:
 
     def _fake(self, kind: str, real: str, make: Callable[[int], str]) -> str:
         table = self._seen.setdefault(kind, {})
-        key = real.lower()
+        key = re.sub(r"[^0-9a-z]", "", real.lower()) if kind == "mac" else real.lower()
         if key not in table:
             table[key] = make(len(table) + 1)
         return table[key]
+
+    def _mac(self, real: str) -> str:
+        return self._fake("mac", real, lambda n: f"{FAKE_MAC_PREFIX}{n:02X}")
+
+    def _uuid(self, real: str) -> str:
+        return self._fake("uuid", real, lambda n: f"{FAKE_UUID_PREFIX}{n:012d}")
 
     def text(self, value: str, key: str = "") -> str:
         """A string with every identifier inside it replaced.
 
         A version such as 1.2.3.4 looks like an address, so under a key that
-        names a version the address rule is not applied.
+        names a version the address rule is not applied; leftovers() still
+        refuses the file if it is one.
         """
-        for secret in self.secrets:
-            if secret:
-                value = value.replace(secret, FAKE_TOKEN)
-        for host in self.hosts:
-            if host:
-                value = value.replace(host, FAKE_HOST)
-        value = UUID.sub(lambda m: self._fake("uuid", m.group(), lambda n: f"00000000-0000-4000-8000-{n:012d}"), value)
-        value = MAC.sub(lambda m: self._fake("mac", m.group(), lambda n: f"00:00:5E:00:53:{n:02X}"), value)
-        value = IPV6.sub(lambda m: self._fake("ipv6", m.group(), lambda n: f"2001:db8::{n:x}"), value)
-        if "version" in key.lower():
+        if secrets := any_case(self.secrets):
+            value = secrets.sub(FAKE_TOKEN, value)
+        if hosts := any_case(self.hosts):
+            value = hosts.sub(FAKE_HOST, value)
+        value = UUID.sub(lambda m: m.group() if is_fake(m.group()) else self._uuid(m.group()), value)
+        value = MAC.sub(lambda m: m.group() if is_fake(m.group()) else self._mac(m.group()), value)
+        value = IPV6.sub(lambda m: self._fake("ipv6", m.group(), lambda n: f"{FAKE_IPV6_PREFIX}{n:x}"), value)
+        if "version" in normal_key(key):
             return value
-        return IPV4.sub(lambda m: self._fake("ipv4", m.group(), lambda n: f"192.0.2.{n}"), value)
+        return IPV4.sub(lambda m: self._fake("ipv4", m.group(), lambda n: f"{FAKE_IPV4_PREFIX}{n}"), value)
 
     def value(self, value: JsonValue, key: str = "", parent: str = "") -> JsonValue:
         """A JSON value with every identifier replaced, at any depth."""
-        lowered = key.lower()
+        name = normal_key(key)
         if isinstance(value, dict):
-            return {k: self.value(v, k, lowered) for k, v in value.items()}
+            return {k: self.value(v, k, name) for k, v in value.items()}
         if isinstance(value, list):
             return [self.value(item, key, parent) for item in value]
         if value is None or isinstance(value, bool):
             return value
-        if lowered in SECRET_KEYS:
+        if any(word in name for word in SECRET_WORDS):
             return FAKE_TOKEN
-        if lowered in SERIAL_KEYS:
+        if name in SERIAL_KEYS or any(word in name for word in SERIAL_WORDS):
             return self._fake("serial", str(value), lambda n: f"SERIAL{n:04d}")
-        if lowered in NAME_KEYS and parent not in NAME_KEPT_UNDER:
+        # Under an ID or MAC key the value is replaced even when it has no
+        # standard form; a standard one goes through text(), so that it maps to
+        # the same fake value as anywhere else.
+        if name in ID_KEYS:
+            return self.text(value) if isinstance(value, str) and UUID.search(value) else self._uuid(str(value))
+        if any(word in name for word in MAC_WORDS):
+            return self.text(value) if isinstance(value, str) and MAC.fullmatch(value) else self._mac(str(value))
+        if name in NAME_KEYS and parent not in NAME_KEPT_UNDER:
             return FAKE_NAME
         if isinstance(value, str):
             return self.text(value, key)
         return value
 
     def leftovers(self, text: str) -> list[str]:
-        """What in a sanitized text still looks like an identifier."""
-        found = [s for s in self.secrets + self.hosts if s and s in text]
-        found += [m.group() for m in UUID.finditer(text) if not m.group().startswith("00000000-0000-4000-8000-")]
-        found += [m.group() for m in MAC.finditer(text) if not m.group().upper().startswith("00:00:5E:00:53:")]
-        found += [
-            m.group() for m in IPV4.finditer(text) if not m.group().startswith("192.0.2.") and is_address(m.group())
+        """What in a sanitized text still looks like an identifier.
+
+        It looks for everything text() replaces: the secrets and hosts in every
+        spelling and case, UUIDs, MAC addresses in every form, and IPv4 and
+        IPv6 addresses, leaving out only the fake values.
+        """
+        found = [
+            m.group() for pattern in (any_case(self.secrets + self.hosts),) if pattern for m in pattern.finditer(text)
         ]
+        for pattern in (UUID, MAC, IPV6):
+            found += [m.group() for m in pattern.finditer(text) if not is_fake(m.group())]
+        found += [m.group() for m in IPV4.finditer(text) if not is_fake(m.group()) and is_address(m.group())]
         return found
+
+
+def is_fake(value: str) -> bool:
+    """Whether a value is one of the sanitizer's own fake values."""
+    prefixes = (FAKE_UUID_PREFIX, FAKE_MAC_PREFIX, FAKE_IPV4_PREFIX, FAKE_IPV6_PREFIX)
+    return value.lower().startswith(tuple(prefix.lower() for prefix in prefixes))
 
 
 def is_address(text: str) -> bool:
@@ -188,13 +251,33 @@ def is_address(text: str) -> bool:
     return all(int(part) <= 255 for part in text.split("."))
 
 
+def write_file(path: Path, text: str, mode: int = 0o666) -> None:
+    """Write a file atomically: a new file beside it, synced, then renamed.
+
+    The new file is created with `mode` (less the umask) from its first byte,
+    so a private file is never readable by others, not even for a moment, and
+    a reader never sees half a file.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
 def write_json(path: Path, record: JsonValue, sanitizer: Sanitizer) -> Path:
     """Sanitize a record and write it, or write nothing if anything survived."""
     text = json.dumps(sanitizer.value(record), indent=2, sort_keys=True) + "\n"
     if leftovers := sanitizer.leftovers(text):
         raise CaptureError(f"not written, {len(leftovers)} identifier(s) survived sanitizing: {path.name}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    write_file(path, text)
     return path
 
 
@@ -225,7 +308,9 @@ def https_post(host: str, port: int, expected: str | None) -> Post:
             if not isinstance(connection.sock, ssl.SSLSocket):
                 raise CaptureError(f"port {port} did not set up TLS; nothing was sent")
             der = connection.sock.getpeercert(binary_form=True)
-            if expected is not None and (der is None or fingerprint(der) != expected):
+            if expected is None:
+                raise CaptureError(f"no certificate recorded for port {port}; run `certs` first. Nothing was sent")
+            if der is None or fingerprint(der) != expected:
                 raise CaptureError(f"port {port} presented a different certificate; nothing was sent")
             headers = {"Accept": "application/json", "Content-Type": "application/json"}
             connection.request("POST", "/", body=body, headers=headers)
@@ -358,10 +443,8 @@ def load_state(path: Path) -> dict[str, JsonValue]:
 
 
 def save_state(path: Path, state: dict[str, JsonValue]) -> None:
-    """Write the state, readable by its owner only."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    path.chmod(0o600)
+    """Write the state, readable by its owner only from its first byte."""
+    write_file(path, json.dumps(state, indent=2, sort_keys=True) + "\n", 0o600)
 
 
 def known_fingerprint(state: dict[str, JsonValue], host: str, port: int) -> str | None:
@@ -512,8 +595,21 @@ def current_value(answer: Answer, param: str) -> JsonValue:
     return answer.result
 
 
+def confirmed(context: Context, prompt: str) -> bool:
+    """Whether the person at the keyboard answered yes. Ctrl-C or a closed input is no."""
+    try:
+        return context.ask(prompt).strip().lower() == "y"
+    except EOFError, KeyboardInterrupt:
+        return False
+
+
 def command_probe(context: Context, method: str, param: str, value: str, state: str) -> Path:
-    """One supervised write probe, each write confirmed at the keyboard."""
+    """One supervised write probe: the write is confirmed, the restore is not.
+
+    Once the write is confirmed, everything after it runs inside try/finally:
+    whatever happens to the write or the read-back (a timeout, a refusal,
+    Ctrl-C), the original is written back without asking, and read once more.
+    """
     if method == PAIRING_METHOD:
         raise CaptureError("pairing is not a probe")
     new: JsonValue = int(value) if re.fullmatch(r"-?\d+", value) else value
@@ -525,31 +621,53 @@ def command_probe(context: Context, method: str, param: str, value: str, state: 
         raise CaptureError(f"{method} did not report {param}; nothing was changed")
     written: dict[str, JsonValue] = {"captured": context.stamp(), "method": method, "state": state, "steps": steps}
     path = context.out / f"{state}-probe-{method}.json"
-    if context.ask(f"Set {param} from {original!r} to {new!r}? [y/N] ").strip().lower() != "y":
+    if not confirmed(context, f"Set {param} from {original!r} to {new!r}? [y/N] "):
         steps.append({"step": "declined"})
         return write_json(path, written, context.sanitizer)
-    steps.append({"step": "write", **context.ip_control.call(method, **{param: new}).record()})
-    steps.append({"step": "read back", **context.ip_control.call(method).record()})
-    while context.ask(f"Restore {param} to {original!r}? [y/N] ").strip().lower() != "y":
-        context.say("The original has to be restored before the probe ends.")
-    steps.append({"step": "restore", **context.ip_control.call(method, **{param: original}).record()})
-    final = context.ip_control.call(method)
-    steps.append({"step": "read again", **final.record()})
-    written["restored"] = current_value(final, param) == original
+    stopped: BaseException | None = None
+    try:
+        steps.append({"step": "write", **context.ip_control.call(method, **{param: new}).record()})
+        steps.append({"step": "read back", **context.ip_control.call(method).record()})
+    except BaseException as exception:
+        stopped = exception
+        steps.append({"step": "stopped", "error": type(exception).__name__})
+    finally:
+        written["restored"] = restore(context, method, param, original, steps)
+        write_json(path, written, context.sanitizer)
     if not written["restored"]:
+        raise CaptureError(f"{param} may not be back at {original!r}: set it by hand on the TV, then read it again")
+    if stopped is not None:
+        raise CaptureError(f"the probe stopped by {type(stopped).__name__}; {param} was restored to {original!r}")
+    return path
+
+
+def restore(context: Context, method: str, param: str, original: JsonValue, steps: list[dict[str, JsonValue]]) -> bool:
+    """Write the original back and read it once; whether it reads as the original."""
+    try:
+        steps.append({"step": "restore", **context.ip_control.call(method, **{param: original}).record()})
+        final = context.ip_control.call(method)
+    except BaseException as exception:
+        steps.append({"step": "restore failed", "error": type(exception).__name__})
+        context.say(f"Warning: restoring failed. Set {param} back to {original!r} by hand.")
+        return False
+    steps.append({"step": "read again", **final.record()})
+    if current_value(final, param) != original:
         context.say(f"Warning: {param} reads {current_value(final, param)!r}, not the original {original!r}.")
-    return write_json(path, written, context.sanitizer)
+        return False
+    return True
 
 
 def command_pair(context: Context) -> None:
     """Pair, and store the new token in the token file without printing it."""
     if context.token_file is None:
         raise CaptureError("pairing needs --token-file, where the new token is stored")
+    # The file may hold the token the integration in use shares; it is never
+    # replaced, so a new pairing needs a new file.
+    if context.token_file.exists():
+        raise CaptureError(f"{context.token_file} exists; pairing never overwrites a token, give a new --token-file")
     context.say("Look at the TV: it asks to allow this device. The prompt stays about 30 seconds.")
     token = context.ip_control.pair()
-    context.token_file.parent.mkdir(parents=True, exist_ok=True)
-    context.token_file.write_text(token + "\n", encoding="utf-8")
-    context.token_file.chmod(0o600)
+    write_file(context.token_file, token + "\n", 0o600)
     context.say(f"Token stored in {context.token_file}.")
 
 
@@ -608,8 +726,10 @@ def build_context(arguments: argparse.Namespace, environ: dict[str, str]) -> Con
     token = read_token(token_file, environ)
     state = load_state(arguments.state_file)
     expected = known_fingerprint(state, arguments.host, IP_CONTROL_PORT)
-    if token is not None and expected is None and arguments.command != "certs":
-        raise CaptureError("run `certs` once first, so the token is only ever sent to a known certificate")
+    if expected is None and arguments.command != "certs" and (token is not None or arguments.command == "pair"):
+        raise CaptureError(
+            "run `certs` once first, so that a token is only ever sent to, or received from, a known certificate"
+        )
     return Context(
         host=arguments.host,
         token=token,
@@ -655,6 +775,10 @@ def main(
         run(arguments, make_context(arguments, env))
     except CaptureError as exception:
         sys.stderr.write(f"capture: {exception}\n")
+        return 2
+    except (OSError, EOFError, ValueError, KeyboardInterrupt) as exception:
+        # Only the kind of failure: a message could carry an answer's contents.
+        sys.stderr.write(f"capture: stopped by {type(exception).__name__}\n")
         return 2
     return 0
 
