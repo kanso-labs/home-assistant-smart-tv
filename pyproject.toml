@@ -24,35 +24,52 @@ dev = [
 lint = ["ruff==0.17.8"]
 test = [
   # The Home Assistant release the tests run against, which the hassfest image
-  # in lint.yaml will also name. pytest-homeassistant is Home Assistant's own
+  # in lint.yaml also names. pytest-homeassistant is Home Assistant's own
   # test harness, published from its core repository under the same version,
   # and it pins homeassistant to that release itself. Both are named so the
   # release reads the same in each place Renovate moves it, and it moves them
   # together.
+  #
+  # The bluetooth extra pins habluetooth and its siblings at the versions
+  # Home Assistant itself constrains them to. A session-wide fixture of the
+  # harness patches functions inside them, so without the extra the resolver
+  # picks the newest habluetooth, which no longer has one of those functions,
+  # and every test errors before it starts.
   "homeassistant==2026.12.3",
-  "pytest-homeassistant==2026.12.3",
+  "pytest-homeassistant[bluetooth]==2026.12.3",
   # Measures the coverage the test workflow uploads. The harness already pulls
   # it in, but the workflow depends on its flags, so it is pinned here rather
   # than left to whatever the harness happens to require.
   "pytest-cov==7.1.0",
 ]
 typing = [
-  # mypy reads Home Assistant's own type hints, so it needs the same release
-  # the tests run against.
-  "homeassistant==2026.12.3",
+  # mypy reads the type hints of everything the tests import, Home Assistant
+  # and its test harness included, so it installs the test group, at the same
+  # release.
+  { include-group = "test" },
   "mypy==2.5.0",
 ]
 
 # Strict, as the Platinum rule strict-typing asks, over every file mypy reads.
 # Each directory joins `files` in the pull request that creates it: mypy fails
 # on a path that does not exist, and on a run that finds no Python at all.
-# custom_components/smart_tv arrives with the first integration code, and
-# scripts with the capture script.
+# scripts joins with the capture script.
+#
+# custom_components has no __init__.py, as Home Assistant expects, so mypy is
+# told to name modules from the repository root: the integration is then
+# custom_components.smart_tv, as the tests import it, rather than smart_tv too.
 [tool.mypy]
-files = ["tests"]
+explicit_package_bases = true
+files = ["custom_components/smart_tv", "tests"]
 python_version = "3.14"
 strict = true
 warn_unreachable = true
+
+# pytest-homeassistant ships no py.typed marker, though its code is annotated
+# throughout, so mypy is told to read it rather than treat it as untyped.
+[[tool.mypy.overrides]]
+follow_untyped_imports = true
+module = ["pytest_homeassistant", "pytest_homeassistant.*"]
 
 # pytest-homeassistant's own settings. Its hass fixture enables custom
 # integrations by itself. respx's pytest plugin is turned off so that Home
