@@ -42,22 +42,20 @@ from a file outside the repository.
 
 ## Fixtures
 
-The captures behind these notes are in `tests/fixtures/q70c/`, sanitized: every
-UUID is the zero UUID, every MAC address `00:00:00:00:00:00`, every IPv4 address
-one from the documentation range `192.0.2.0/24`, every serial number zeros and
-every token `<token>`. Nothing else is changed: keys keep the order the TV sent
-them in.
+The captures behind these notes are in `tests/fixtures/q70c/`, written by
+`scripts/capture.py` and sanitized by it: UUIDs, MAC addresses, addresses,
+serial numbers and tokens are replaced by documentation values
+(`uuid:00000000-0000-4000-8000-000000000001`, `00:00:5E:00:53:01`, `tv.example`
+or `192.0.2.1`, `SERIAL0001`, `REDACTED-TOKEN`), and keys are sorted. Each file
+is named `<state>-<method>.json` and records the request's parameters, the
+answer's `result` and `error`, the firmware and the time. `<state>-rest.json` is
+`GET /api/v2/` on port 8001, and `<state>-certificates.json` says only whether
+each certificate changed since the previous run; the fingerprints stay outside
+the repository.
 
-| File                                             | What it is                                  | TV state | Date       |
-| ------------------------------------------------ | ------------------------------------------- | -------- | ---------- |
-| `rest_api_v2.json`                               | `GET http://<tv>:8001/api/v2/`              | standby  | 2026-12-23 |
-| `ip_control_power_control_read_standby.json`     | `powerControl` with the token only (a read) | standby  | 2026-12-23 |
-| `ip_control_get_tv_states_standby.json`          | `getTVStates`                               | standby  | 2026-12-23 |
-| `ip_control_get_video_states_standby.json`       | `getVideoStates`                            | standby  | 2026-12-23 |
-| `ip_control_get_device_information_standby.json` | `getDeviceInformation`                      | standby  | 2026-12-23 |
-
-"Standby" means the screen was off, as Rodrigo saw it at 17:18 UTC (seen), and
-`powerControl` read `powerOff` (read).
+| State     | When                  | How the state was known                                        |
+| --------- | --------------------- | -------------------------------------------------------------- |
+| `standby` | 2026-12-23, 17:49 UTC | Screen off (seen at 17:18 UTC); `powerControl` read `powerOff` |
 
 ## Ports
 
@@ -77,7 +75,7 @@ the VPN's policy lets through were tried.
 ## REST on port 8001
 
 `GET /api/v2/` answers `200` with JSON of 1,326 bytes, in 0.26 to 0.27 s over
-the VPN (2026-12-23, read; fixture `rest_api_v2.json`).
+the VPN (2026-12-23, read; fixture `standby-rest.json`).
 
 - Top-level keys: `device`, `id`, `isSupport`, `name`, `remote`, `type`, `uri`,
   `version`. `isSupport` is a JSON document inside a string, ending in a
@@ -152,6 +150,13 @@ restart, after a night in standby and after a firmware update: _pending_.
   `tint`, as numbers.
 - `getDeviceInformation` answers `modelID` (the REST `model` value),
   `serialNumber` and `FWVersion`.
+- **Most setting reads are refused in standby with -32601 "Method not found"**:
+  `pictureModeControl`, `contrastControl`, `brightnessControl`,
+  `sharpnessControl`, `colorControl`, `tintControl`, `soundModeControl` and
+  `speakerSelectControl` (2026-12-23, read). `backlightControl` (`34`) and
+  `colorToneControl` (`Warm2`) answer. So -32601 means "not now" as well as "no
+  such method", and must never be remembered as permanent. The same reads with
+  the TV on are V4 and V5.
 
 ## Verification list
 
