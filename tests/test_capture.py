@@ -448,6 +448,74 @@ def test_power_capture_writes_on_interrupt(tmp_path: Path) -> None:
     assert len(record["samples"]) == 65
 
 
+def test_power_capture_records_a_broken_answer(tmp_path: Path) -> None:
+    """An answer cut off halfway is an HTTPException, not an OSError, and is a sample too."""
+    tv = FakeTv()
+
+    def cut(body: bytes) -> bytes:
+        raise http.client.IncompleteRead(b"{")
+
+    def garble(path: str) -> Any:
+        raise http.client.BadStatusLine("")
+
+    context = make_context(tv, tmp_path, get_json=garble)
+    context.ip_control = capture.IpControl(cut, TOKEN)
+
+    record = json.loads(capture.command_power(context, 2, "broken").read_text(encoding="utf-8"))
+
+    assert [(s["rest_error"], s["ip_error"]) for s in record["samples"]] == [("BadStatusLine", "IncompleteRead")] * 2
+
+
+def test_power_capture_writes_what_it_has_on_any_failure(tmp_path: Path) -> None:
+    """A failure the run does not expect is reported, after the samples so far are written."""
+    tv = FakeTv()
+    context = make_context(tv, tmp_path)
+    calls = 0
+
+    def ports(host: str, port: int) -> bool:
+        nonlocal calls
+        calls += 1
+        if calls > 5 * len(capture.PROBED_PORTS):
+            raise RuntimeError
+        return True
+
+    context.port_answers = ports
+
+    with pytest.raises(RuntimeError):
+        capture.command_power(context, None, "night")
+
+    record = json.loads((context.out / "power-night.json").read_text(encoding="utf-8"))
+    assert len(record["samples"]) == 5
+
+
+def test_read_goes_on_after_a_broken_answer(tmp_path: Path) -> None:
+    """A read that fails is recorded in its own file, and the other reads still run."""
+    tv = FakeTv()
+
+    def garble(path: str) -> Any:
+        raise http.client.BadStatusLine("")
+
+    def flaky(body: bytes) -> bytes:
+        if json.loads(body)["method"] in {"getDeviceInformation", "contrastControl"}:
+            raise http.client.IncompleteRead(b"{")
+        return tv.post(body)
+
+    context = make_context(tv, tmp_path, get_json=garble)
+    context.ip_control = capture.IpControl(flaky, TOKEN)
+
+    written = capture.command_read(context, "home")
+
+    assert len(written) == 1 + len(capture.READS)
+    rest = json.loads((context.out / "home-rest.json").read_text(encoding="utf-8"))
+    assert rest["answer"] == {"unreachable": "BadStatusLine"}
+    contrast = json.loads((context.out / "home-contrastControl.json").read_text(encoding="utf-8"))
+    assert contrast["unreachable"] == "IncompleteRead"
+    assert contrast["firmware"] is None
+    assert contrast["firmware_error"] == "IncompleteRead"
+    backlight = json.loads((context.out / "home-backlightControl.json").read_text(encoding="utf-8"))
+    assert backlight["result"] == {"backlight": 20}
+
+
 def test_certs_records_only_whether_a_fingerprint_changed(tmp_path: Path) -> None:
     """The fingerprint goes to the state file; the capture holds only changes."""
     tv = FakeTv()
@@ -1043,7 +1111,15 @@ def test_https_post_without_a_recorded_certificate_sends_nothing(connections: ty
     assert connections.sent == []
 
 
-@pytest.mark.parametrize("error", [ConnectionResetError(f"reset by {HOST}"), EOFError(), KeyboardInterrupt()])
+@pytest.mark.parametrize(
+    "error",
+    [
+        ConnectionResetError(f"reset by {HOST}"),
+        http.client.BadStatusLine(f"from {HOST}"),
+        EOFError(),
+        KeyboardInterrupt(),
+    ],
+)
 def test_main_reports_other_failures_without_their_message(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], error: BaseException
 ) -> None:
@@ -1074,3 +1150,67 @@ def test_capture_files_are_written_atomically(tmp_path: Path, monkeypatch: pytes
 
     assert json.loads(path.read_text(encoding="utf-8")) == {"a": 1}
     assert [p.name for p in tmp_path.iterdir()] == ["out.json"]
+
+
+@pytest.mark.parametrize("host", ["tv", "TV", "samsung"])
+def test_a_host_that_is_a_word_is_matched_only_as_a_whole_name(tmp_path: Path, host: str) -> None:
+    """A short host name neither refuses every file nor is replaced inside longer words."""
+    sanitizer = capture.Sanitizer(hosts=[host])
+    record = {
+        "header": f"Host: {host}:8001",
+        "model": "SamsungTV Samsung-QN55",
+        "name": TV_NAME,
+        "quoted": f"http%3A%2F%2F{host}%3A8001",
+        "type": "Samsung SmartTV",
+        "uri": f"http://{host.upper()}:8001/api/v2/",
+    }
+
+    clean = json.loads(capture.write_json(tmp_path / "out.json", record, sanitizer).read_text(encoding="utf-8"))
+
+    assert clean == {
+        "header": "Host: tv.example:8001",
+        "model": "SamsungTV Samsung-QN55",
+        "name": "Smart TV",
+        "quoted": "http%3A%2F%2Ftv.example%3A8001",
+        # A word that is the whole host is replaced: it cannot be told apart
+        # from the host itself, and replacing it is the safe mistake.
+        "type": "tv.example SmartTV" if host == "samsung" else "Samsung SmartTV",
+        "uri": "http://tv.example:8001/api/v2/",
+    }
+
+
+def test_leftovers_still_finds_a_short_host_outside_the_fake_values() -> None:
+    """Only the fake values are passed over: the host anywhere else is a survivor."""
+    sanitizer = capture.Sanitizer(hosts=["tv"])
+
+    assert sanitizer.leftovers('{"a": "tv.example", "b": "Smart TV", "c": "SmartTV"}') == []
+    assert sanitizer.leftovers('{"a": "http://TV:8001/"}') == ["TV"]
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"t": 123456789012},
+        {"build": "202312011200"},
+        {"text": "built 202312011200 here"},
+        {"machineType": "x"},
+        {"machine_name": "y"},
+    ],
+)
+def test_twelve_decimal_digits_and_machine_keys_are_not_macs(tmp_path: Path, record: dict[str, Any]) -> None:
+    """Twelve decimal digits are a number or a time, and `machine` does not name a MAC address."""
+    sanitizer = capture.Sanitizer()
+
+    text = capture.write_json(tmp_path / "out.json", record, sanitizer).read_text(encoding="utf-8")
+
+    assert json.loads(text) == record
+
+
+@pytest.mark.parametrize("key", ["mac", "wifiMac", "bt_mac", "macAddress", "MAC_ADDR", "BSSID"])
+def test_a_decimal_mac_under_a_mac_key_is_still_replaced(tmp_path: Path, key: str) -> None:
+    """Under a key naming a MAC address, even twelve decimal digits are replaced."""
+    sanitizer = capture.Sanitizer()
+
+    clean = json.loads(capture.write_json(tmp_path / "out.json", {key: "123456789012"}, sanitizer).read_text())
+
+    assert clean == {key: "00:00:5E:00:53:01"}

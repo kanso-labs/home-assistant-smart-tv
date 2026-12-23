@@ -88,18 +88,28 @@ class CaptureError(Exception):
     """A refusal or failure the script reports and stops on."""
 
 
+# What a read of a TV can raise without anything being wrong with the script:
+# no answer, a connection dropped halfway through an answer (an HTTPException,
+# which is not an OSError), or an answer that is not what was expected. A read
+# that raises one is recorded, and the capture goes on.
+READ_ERRORS = (OSError, http.client.HTTPException, CaptureError, ValueError)
+
+
 # --------------------------------------------------------------------------
 # The sanitizer
 
 
 UUID = re.compile(r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\b")
 # A MAC address in each form a device writes one: six pairs with colons or
-# dashes, three dotted groups of four, or twelve bare hex digits. The bare form
+# dashes, three dotted groups of four, or twelve bare hex digits with at least
+# one letter among them. Twelve decimal digits are far more often a number or a
+# time stamp than a MAC address, so the bare form needs a letter; under a key
+# that names a MAC address, value() replaces even a decimal one. The bare form
 # also catches some other 12-digit hex values, which is the safe mistake.
 MAC = re.compile(
     r"(?<![0-9A-Za-z:.-])(?:[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}"
     r"|[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}"
-    r"|[0-9A-Fa-f]{12})(?![0-9A-Za-z:.-])"
+    r"|(?=[0-9]*[A-Fa-f])[0-9A-Fa-f]{12})(?![0-9A-Za-z:.-])"
 )
 IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 # Either all eight groups, or compressed with `::`, so that a time such as
@@ -117,7 +127,6 @@ SECRET_WORDS = ("token", "auth", "secret", "password", "passwd")
 SERIAL_WORDS = ("serial",)
 SERIAL_KEYS = {"sn", "serialno"}
 ID_KEYS = {"duid", "uuid", "udn", "deviceid"}
-MAC_WORDS = ("mac", "bssid")
 NAME_KEYS = {"name", "devicename", "friendlyname", "ssid"}
 # Keys under which `name` is a fact about software, not the owner's label.
 NAME_KEPT_UNDER = {"application", "applications", "app", "apps"}
@@ -148,10 +157,39 @@ def spellings(value: str) -> set[str]:
     }
 
 
+def is_mac_key(name: str) -> bool:
+    """Whether a normalised key names a MAC address: `mac`, `wifiMac`, `macAddress`, `bssid`.
+
+    Only at the end of a key or before `addr`, so that `machineType` is not one.
+    """
+    return name.endswith("mac") or "macaddr" in name or "bssid" in name
+
+
 def any_case(values: list[str]) -> re.Pattern[str] | None:
     """One pattern matching every spelling of the values, in any case."""
     every = sorted({spelling for value in values if value for spelling in spellings(value)}, key=len, reverse=True)
     return re.compile("|".join(re.escape(spelling) for spelling in every), re.IGNORECASE) if every else None
+
+
+def host_pattern(hosts: list[str]) -> re.Pattern[str] | None:
+    """One pattern matching every spelling of the hosts as a whole name, in any case.
+
+    A host is matched only where a host name could start and end: not inside a
+    longer name or word, so that a host called `tv` leaves `SmartTV` alone. It
+    may follow a percent escape, as in `http%3A%2F%2Ftv`, and may be followed
+    by a dot, as at the end of a sentence or before a domain.
+    """
+    every = sorted({spelling for value in hosts if value for spelling in spellings(value)}, key=len, reverse=True)
+    if not every:
+        return None
+    names = "|".join(re.escape(spelling) for spelling in every)
+    return re.compile(rf"(?:(?<![A-Za-z0-9.-])|(?<=%[0-9A-Fa-f]{{2}}))(?:{names})(?![A-Za-z0-9-])", re.IGNORECASE)
+
+
+def fake_spans(text: str) -> list[tuple[int, int]]:
+    """Where the sanitizer's own fake words are in a text, in any case."""
+    fakes = re.compile("|".join(re.escape(fake) for fake in (FAKE_HOST, FAKE_NAME, FAKE_TOKEN)), re.IGNORECASE)
+    return [m.span() for m in fakes.finditer(text)]
 
 
 @dataclass
@@ -189,7 +227,7 @@ class Sanitizer:
         """
         if secrets := any_case(self.secrets):
             value = secrets.sub(FAKE_TOKEN, value)
-        if hosts := any_case(self.hosts):
+        if hosts := host_pattern(self.hosts):
             value = hosts.sub(FAKE_HOST, value)
         value = UUID.sub(lambda m: m.group() if is_fake(m.group()) else self._uuid(m.group()), value)
         value = MAC.sub(lambda m: m.group() if is_fake(m.group()) else self._mac(m.group()), value)
@@ -216,7 +254,7 @@ class Sanitizer:
         # the same fake value as anywhere else.
         if name in ID_KEYS:
             return self.text(value) if isinstance(value, str) and UUID.search(value) else self._uuid(str(value))
-        if any(word in name for word in MAC_WORDS):
+        if is_mac_key(name):
             return self.text(value) if isinstance(value, str) and MAC.fullmatch(value) else self._mac(str(value))
         if name in NAME_KEYS and parent not in NAME_KEPT_UNDER:
             return FAKE_NAME
@@ -229,11 +267,18 @@ class Sanitizer:
 
         It looks for everything text() replaces: the secrets and hosts in every
         spelling and case, UUIDs, MAC addresses in every form, and IPv4 and
-        IPv6 addresses, leaving out only the fake values.
+        IPv6 addresses, leaving out only the fake values. A host that is part
+        of a fake value, as `tv` is of `tv.example` and `Smart TV`, is the
+        sanitizer's own output and not a survivor.
         """
-        found = [
-            m.group() for pattern in (any_case(self.secrets + self.hosts),) if pattern for m in pattern.finditer(text)
-        ]
+        found = [m.group() for pattern in (any_case(self.secrets),) if pattern for m in pattern.finditer(text)]
+        if hosts := host_pattern(self.hosts):
+            fakes = fake_spans(text)
+            found += [
+                m.group()
+                for m in hosts.finditer(text)
+                if not any(start <= m.start() and m.end() <= end for start, end in fakes)
+            ]
         for pattern in (UUID, MAC, IPV6):
             found += [m.group() for m in pattern.finditer(text) if not is_fake(m.group())]
         found += [m.group() for m in IPV4.finditer(text) if not is_fake(m.group()) and is_address(m.group())]
@@ -508,15 +553,22 @@ def command_read(context: Context, state: str) -> list[Path]:
     meta: dict[str, JsonValue] = {"captured": context.stamp(), "state": state}
     try:
         rest: JsonValue = context.get_json("/api/v2/")
-    except (OSError, CaptureError, ValueError) as exception:
+    except READ_ERRORS as exception:
         rest = {"unreachable": type(exception).__name__}
     written.append(write_json(context.out / f"{state}-rest.json", {**meta, "answer": rest}, context.sanitizer))
     if context.token is None:
         context.say("No token given: only the REST answer was captured.")
         return written
-    meta["firmware"] = firmware(context)
+    try:
+        meta["firmware"] = firmware(context)
+    except READ_ERRORS as exception:
+        meta["firmware"] = None
+        meta["firmware_error"] = type(exception).__name__
     for method in READS:
-        record = {**meta, **context.ip_control.call(method).record()}
+        try:
+            record = {**meta, **context.ip_control.call(method).record()}
+        except READ_ERRORS as exception:
+            record = {**meta, "method": method, "unreachable": type(exception).__name__}
         written.append(write_json(context.out / f"{state}-{method}.json", record, context.sanitizer))
     return written
 
@@ -527,7 +579,7 @@ def power_sample(context: Context, start: float) -> dict[str, JsonValue]:
     try:
         device = context.get_json("/api/v2/").get("device", {})
         sample["rest_power"] = device.get("PowerState")
-    except (OSError, CaptureError, ValueError, AttributeError) as exception:
+    except (*READ_ERRORS, AttributeError) as exception:
         sample["rest_power"] = None
         sample["rest_error"] = type(exception).__name__
     sample["ports"] = {str(port): context.port_answers(context.host, port) for port in PROBED_PORTS}
@@ -536,7 +588,7 @@ def power_sample(context: Context, start: float) -> dict[str, JsonValue]:
             answer = context.ip_control.call("powerControl")
             sample["ip_power"] = answer.result.get("power") if isinstance(answer.result, dict) else answer.result
             sample["ip_error"] = answer.error and answer.error.get("code")
-        except (OSError, CaptureError) as exception:
+        except READ_ERRORS as exception:
             sample["ip_power"] = None
             sample["ip_error"] = type(exception).__name__
     return sample
@@ -552,7 +604,11 @@ def samples(context: Context, duration: float | None) -> Iterator[dict[str, Json
 
 
 def command_power(context: Context, duration: float | None, label: str) -> Path:
-    """The guided power capture, written every minute and at the end."""
+    """The guided power capture, written every minute and at the end.
+
+    The end is any end: the duration running out, Ctrl-C, or a failure, which
+    is still reported after the samples recorded so far are written.
+    """
     context.say("Recording once a second. Switch the TV off with its own remote now, and on again when asked.")
     context.say("Nothing is sent to the TV but reads. Stop with Ctrl-C.")
     record: dict[str, JsonValue] = {"captured": context.stamp(), "label": label, "samples": []}
@@ -564,7 +620,9 @@ def command_power(context: Context, duration: float | None, label: str) -> Path:
                 write_json(path, record, context.sanitizer)
     except KeyboardInterrupt:
         context.say("Stopped.")
-    return write_json(path, record, context.sanitizer)
+    finally:
+        written = write_json(path, record, context.sanitizer)
+    return written
 
 
 def command_certs(context: Context) -> Path:
@@ -779,7 +837,7 @@ def main(
     except CaptureError as exception:
         sys.stderr.write(f"capture: {exception}\n")
         return 2
-    except (OSError, EOFError, ValueError, KeyboardInterrupt) as exception:
+    except (OSError, http.client.HTTPException, EOFError, ValueError, KeyboardInterrupt) as exception:
         # Only the kind of failure: a message could carry an answer's contents.
         sys.stderr.write(f"capture: stopped by {type(exception).__name__}\n")
         return 2
