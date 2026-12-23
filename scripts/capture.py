@@ -628,10 +628,13 @@ def command_probe(context: Context, method: str, param: str, value: str, state: 
     try:
         steps.append({"step": "write", **context.ip_control.call(method, **{param: new}).record()})
         steps.append({"step": "read back", **context.ip_control.call(method).record()})
-    except BaseException as exception:
+    except (Exception, KeyboardInterrupt) as exception:
         stopped = exception
-        steps.append({"step": "stopped", "error": type(exception).__name__})
     finally:
+        # Anything else still on its way out (SystemExit, say) is recorded
+        # here, and goes on after the restore.
+        if (reason := stopped or sys.exc_info()[1]) is not None:
+            steps.append({"step": "stopped", "error": type(reason).__name__})
         written["restored"] = restore(context, method, param, original, steps)
         write_json(path, written, context.sanitizer)
     if not written["restored"]:
@@ -646,7 +649,7 @@ def restore(context: Context, method: str, param: str, original: JsonValue, step
     try:
         steps.append({"step": "restore", **context.ip_control.call(method, **{param: original}).record()})
         final = context.ip_control.call(method)
-    except BaseException as exception:
+    except (Exception, KeyboardInterrupt) as exception:
         steps.append({"step": "restore failed", "error": type(exception).__name__})
         context.say(f"Warning: restoring failed. Set {param} back to {original!r} by hand.")
         return False

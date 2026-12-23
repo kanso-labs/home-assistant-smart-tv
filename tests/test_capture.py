@@ -926,7 +926,7 @@ def failing_tv(tv: FakeTv, fail_on: int, error: BaseException) -> capture.Post:
         (2, TimeoutError()),  # the write was applied, its answer lost
         (3, capture.CaptureError("bad read-back")),  # the read-back fails
         (3, KeyboardInterrupt()),  # Ctrl-C during the read-back
-        (2, Interrupted()),  # anything else
+        (2, Interrupted()),  # anything else, which goes on after the restore
     ],
 )
 def test_probe_restores_on_every_path(tmp_path: Path, fail_on: int, error: BaseException) -> None:
@@ -935,7 +935,7 @@ def test_probe_restores_on_every_path(tmp_path: Path, fail_on: int, error: BaseE
     context = make_context(tv, tmp_path, answers=iter(["y"]))
     context.ip_control = capture.IpControl(failing_tv(tv, fail_on, error), TOKEN)
 
-    with pytest.raises(capture.CaptureError, match="was restored"):
+    with pytest.raises(Interrupted if isinstance(error, Interrupted) else capture.CaptureError):
         capture.command_probe(context, "backlightControl", "backlight", "21", "home")
 
     assert tv.settings["backlight"] == 20
