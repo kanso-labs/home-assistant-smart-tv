@@ -374,6 +374,11 @@ def known_fingerprint(state: dict[str, JsonValue], host: str, port: int) -> str 
 # Commands
 
 
+def utc_now() -> datetime:
+    """The current time, in UTC."""
+    return datetime.now(UTC)
+
+
 def print_line(line: str) -> None:
     """Write one line to standard output."""
     sys.stdout.write(line + "\n")
@@ -392,13 +397,15 @@ class Context:
     get_json: GetJson
     ip_control: IpControl
     sanitizer: Sanitizer
-    fingerprint_of: Callable[[str, int], str] = server_fingerprint
-    port_answers: Callable[[str, int], bool] = port_answers
-    ask: Callable[[str], str] = input
-    say: Callable[[str], None] = print_line
-    now: Callable[[], datetime] = lambda: datetime.now(UTC)
-    clock: Callable[[], float] = time.monotonic
-    sleep: Callable[[float], None] = time.sleep
+    # Functions given through default_factory, so that each is a plain value of
+    # the instance and never read as a method of the class.
+    fingerprint_of: Callable[[str, int], str] = field(default_factory=lambda: server_fingerprint)
+    port_answers: Callable[[str, int], bool] = field(default_factory=lambda: port_answers)
+    ask: Callable[[str], str] = field(default_factory=lambda: input)
+    say: Callable[[str], None] = field(default_factory=lambda: print_line)
+    now: Callable[[], datetime] = field(default_factory=lambda: utc_now)
+    clock: Callable[[], float] = field(default_factory=lambda: time.monotonic)
+    sleep: Callable[[float], None] = field(default_factory=lambda: time.sleep)
 
     def stamp(self) -> str:
         return self.now().isoformat(timespec="seconds")
