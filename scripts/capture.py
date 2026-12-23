@@ -111,6 +111,11 @@ MAC = re.compile(
     r"|[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}"
     r"|(?=[0-9]*[A-Fa-f])[0-9A-Fa-f]{12})(?![0-9A-Za-z:.-])"
 )
+# Twelve hex digits and nothing else, letters or not: a MAC address written bare.
+BARE_MAC = re.compile(r"[0-9A-Fa-f]{12}")
+# Twelve decimal digits standing alone in a text, which text() replaces only
+# when they are a MAC address already seen in the capture.
+DECIMAL_MAC = re.compile(r"(?<![0-9A-Za-z:.-])[0-9]{12}(?![0-9A-Za-z:.-])")
 IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 # Either all eight groups, or compressed with `::`, so that a time such as
 # 12:00:00 or a MAC address is not taken for one.
@@ -160,9 +165,30 @@ def spellings(value: str) -> set[str]:
 def is_mac_key(name: str) -> bool:
     """Whether a normalised key names a MAC address: `mac`, `wifiMac`, `macAddress`, `bssid`.
 
-    Only at the end of a key or before `addr`, so that `machineType` is not one.
+    Under such a key every value is replaced, whatever it looks like. Only at
+    the end of a key or before `addr`, so that `machineType` is not one.
     """
     return name.endswith("mac") or "macaddr" in name or "bssid" in name
+
+
+def key_parts(key: str) -> list[str]:
+    """The words of a key, lowercased: `wifiMac2` is wifi, mac, 2 and `MAC_ADDR` is mac, addr."""
+    return [part.lower() for part in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+", key)]
+
+
+def mentions_mac(key: str) -> bool:
+    """Whether a key may hold MAC addresses: `macs`, `macList`, `wifiMac2`, `macId`, `hwAddr`.
+
+    `mac` counts as one of the key's words (`mac` or `macs`), or as the end or
+    `macaddr` start of one, not inside an unrelated word, so that `machineType`
+    is not one. Under such a key a value that is twelve hex digits is replaced
+    even when it has no letter, as a MAC address with an all-decimal vendor
+    prefix has.
+    """
+    name = normal_key(key)
+    if is_mac_key(name) or "bssid" in name or "hwaddr" in name:
+        return True
+    return any(part in {"mac", "macs"} or part.endswith("mac") or part.startswith("macaddr") for part in key_parts(key))
 
 
 def any_case(values: list[str]) -> re.Pattern[str] | None:
@@ -231,6 +257,8 @@ class Sanitizer:
             value = hosts.sub(FAKE_HOST, value)
         value = UUID.sub(lambda m: m.group() if is_fake(m.group()) else self._uuid(m.group()), value)
         value = MAC.sub(lambda m: m.group() if is_fake(m.group()) else self._mac(m.group()), value)
+        if seen := self._seen.get("mac"):
+            value = DECIMAL_MAC.sub(lambda m: seen.get(m.group(), m.group()), value)
         value = IPV6.sub(lambda m: self._fake("ipv6", m.group(), lambda n: f"{FAKE_IPV6_PREFIX}{n:x}"), value)
         if "version" in normal_key(key):
             return value
@@ -256,11 +284,39 @@ class Sanitizer:
             return self.text(value) if isinstance(value, str) and UUID.search(value) else self._uuid(str(value))
         if is_mac_key(name):
             return self.text(value) if isinstance(value, str) and MAC.fullmatch(value) else self._mac(str(value))
+        if mentions_mac(key) and isinstance(value, str) and BARE_MAC.fullmatch(value):
+            return self._mac(value)
         if name in NAME_KEYS and parent not in NAME_KEPT_UNDER:
             return FAKE_NAME
         if isinstance(value, str):
             return self.text(value, key)
         return value
+
+    def learn(self, value: JsonValue, key: str = "") -> None:
+        """Note every MAC address in a record before any of it is replaced.
+
+        text() replaces twelve bare decimal digits in free text only when they
+        are a MAC address already seen, so the MAC addresses under MAC keys
+        are seen first, wherever they are in the record.
+        """
+        if isinstance(value, dict):
+            for k, v in value.items():
+                self.learn(v, k)
+        elif isinstance(value, list):
+            for item in value:
+                self.learn(item, key)
+        elif isinstance(value, str):
+            for m in MAC.finditer(value):
+                if not is_fake(m.group()):
+                    self._mac(m.group())
+            bare = re.sub(r"[:.-]", "", value)
+            if mentions_mac(key) and BARE_MAC.fullmatch(bare) and not is_fake(value):
+                self._mac(bare)
+
+    def clean(self, record: JsonValue) -> JsonValue:
+        """A record with every identifier replaced, MAC addresses learned first."""
+        self.learn(record)
+        return self.value(record)
 
     def leftovers(self, text: str) -> list[str]:
         """What in a sanitized text still looks like an identifier.
@@ -281,6 +337,7 @@ class Sanitizer:
             ]
         for pattern in (UUID, MAC, IPV6):
             found += [m.group() for m in pattern.finditer(text) if not is_fake(m.group())]
+        found += [m.group() for m in DECIMAL_MAC.finditer(text) if m.group() in self._seen.get("mac", {})]
         found += [m.group() for m in IPV4.finditer(text) if not is_fake(m.group()) and is_address(m.group())]
         return found
 
@@ -319,7 +376,7 @@ def write_file(path: Path, text: str, mode: int = 0o666) -> None:
 
 def write_json(path: Path, record: JsonValue, sanitizer: Sanitizer) -> Path:
     """Sanitize a record and write it, or write nothing if anything survived."""
-    text = json.dumps(sanitizer.value(record), indent=2, sort_keys=True) + "\n"
+    text = json.dumps(sanitizer.clean(record), indent=2, sort_keys=True) + "\n"
     if leftovers := sanitizer.leftovers(text):
         raise CaptureError(f"not written, {len(leftovers)} identifier(s) survived sanitizing: {path.name}")
     write_file(path, text)

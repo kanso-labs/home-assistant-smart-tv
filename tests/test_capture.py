@@ -1214,3 +1214,62 @@ def test_a_decimal_mac_under_a_mac_key_is_still_replaced(tmp_path: Path, key: st
     clean = json.loads(capture.write_json(tmp_path / "out.json", {key: "123456789012"}, sanitizer).read_text())
 
     assert clean == {key: "00:00:5E:00:53:01"}
+
+
+# A MAC address with an all-decimal vendor prefix, written bare: no letter a-f.
+DECIMAL_MAC = "001632" + "112233"
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"macs": [DECIMAL_MAC]},
+        {"macList": [DECIMAL_MAC, BARE_MAC]},
+        {"wifiMac2": DECIMAL_MAC},
+        {"macId": DECIMAL_MAC},
+        {"hwAddr": DECIMAL_MAC},
+        {"mac_list": DECIMAL_MAC},
+        {"p2pMac": DECIMAL_MAC},
+    ],
+)
+def test_a_decimal_mac_under_any_key_naming_macs_is_replaced(tmp_path: Path, record: dict[str, Any]) -> None:
+    """Under a key with `mac` as one of its words, or `hwaddr`, twelve decimal digits are replaced, in lists too."""
+    text = capture.write_json(tmp_path / "out.json", record, capture.Sanitizer()).read_text(encoding="utf-8")
+
+    assert DECIMAL_MAC not in text
+    assert capture.FAKE_MAC_PREFIX in text
+
+
+def test_a_machine_key_keeps_its_value(tmp_path: Path) -> None:
+    """`machine` is not the word `mac`: a value that is not a MAC address is kept under it."""
+    record = {"machineType": "TV", "machine": "x", "macro": ["y"]}
+
+    text = capture.write_json(tmp_path / "out.json", record, capture.Sanitizer()).read_text(encoding="utf-8")
+
+    assert json.loads(text) == record
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_a_decimal_mac_seen_in_the_capture_is_replaced_in_free_text(tmp_path: Path, first: bool) -> None:
+    """Twelve decimal digits in text are replaced when they are a MAC address seen anywhere in the capture."""
+    sanitizer = capture.Sanitizer()
+    note = {"note": f"mac {DECIMAL_MAC} seen", "other": "built 202312011200"}
+    record = {"wifiMac": DECIMAL_MAC, **note} if first else {**note, "wifiMac": DECIMAL_MAC}
+
+    clean = json.loads(capture.write_json(tmp_path / "out.json", record, sanitizer).read_text(encoding="utf-8"))
+
+    assert clean == {
+        "note": "mac 00:00:5E:00:53:01 seen",
+        "other": "built 202312011200",
+        "wifiMac": "00:00:5E:00:53:01",
+    }
+    later = json.loads(capture.write_json(tmp_path / "later.json", note, sanitizer).read_text(encoding="utf-8"))
+    assert later["note"] == "mac 00:00:5E:00:53:01 seen"
+
+
+def test_leftovers_finds_a_decimal_mac_already_seen() -> None:
+    """The survivor check refuses a seen all-decimal MAC address, and only a seen one."""
+    sanitizer = capture.Sanitizer()
+    sanitizer.clean({"wifiMac": DECIMAL_MAC})
+
+    assert sanitizer.leftovers(f'{{"x": "{DECIMAL_MAC}", "y": "202312011200"}}') == [DECIMAL_MAC]
