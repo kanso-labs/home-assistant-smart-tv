@@ -1,0 +1,13 @@
+{
+  "jsonrpc": "2.0",
+  "id": "1",
+  "result": {
+    "speakerSelect": "optical",
+    "volume": 0,
+    "mute": "muteOff",
+    "pictureSize": "16:9",
+    "pictureMode": "Gen_327705",
+    "soundMode": "ExternalStandard",
+    "inputSource": "TV"
+  }
+}

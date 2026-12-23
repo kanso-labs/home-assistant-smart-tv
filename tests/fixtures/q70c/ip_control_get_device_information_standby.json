@@ -1,0 +1,9 @@
+{
+  "jsonrpc": "2.0",
+  "id": "1",
+  "result": {
+    "modelID": "23_PTML_QTV_T09",
+    "serialNumber": "0000000000000",
+    "FWVersion": "T-PTMLCUABC-0090-2220.4"
+  }
+}

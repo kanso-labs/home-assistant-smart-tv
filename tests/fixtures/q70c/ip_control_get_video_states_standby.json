@@ -1,0 +1,11 @@
+{
+  "jsonrpc": "2.0",
+  "id": "1",
+  "result": {
+    "contrast": 45,
+    "sharpness": 0,
+    "brightness": 0,
+    "color": 25,
+    "tint": 0
+  }
+}
