@@ -1,0 +1,13 @@
+{
+  "captured": "2026-12-24T00:59:12+00:00",
+  "error": null,
+  "firmware": "T-PTMLCUABC-0090-2220.4",
+  "method": "sharpnessControl",
+  "params": {
+    "AccessToken": "REDACTED-TOKEN"
+  },
+  "result": {
+    "sharpness": 0
+  },
+  "state": "home"
+}

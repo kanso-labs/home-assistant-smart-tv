@@ -1,0 +1,13 @@
+{
+  "captured": "2026-12-24T01:01:38+00:00",
+  "error": null,
+  "firmware": "T-PTMLCUABC-0090-2220.4",
+  "method": "brightnessControl",
+  "params": {
+    "AccessToken": "REDACTED-TOKEN"
+  },
+  "result": {
+    "brightness": 0
+  },
+  "state": "app"
+}
