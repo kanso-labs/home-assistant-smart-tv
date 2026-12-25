@@ -1,0 +1,19 @@
+{
+  "captured": "2026-12-25T20:58:38+00:00",
+  "error": null,
+  "firmware": "T-PTMLCUABC-0090-2220.4",
+  "method": "getTVStates",
+  "params": {
+    "AccessToken": "REDACTED-TOKEN"
+  },
+  "result": {
+    "inputSource": "HDMI1",
+    "mute": "muteOff",
+    "pictureMode": "Game",
+    "pictureSize": "16:9",
+    "soundMode": "ExternalGame",
+    "speakerSelect": "optical",
+    "volume": 0
+  },
+  "state": "hdr"
+}

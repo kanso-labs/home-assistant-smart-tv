@@ -4,18 +4,42 @@ import asyncio
 import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock, patch
 
+import aiohttp
 import pytest
 from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_USER, ConfigFlowResult
-from homeassistant.const import CONF_ACCESS_TOKEN, CONF_HOST, CONF_MAC, CONF_MODEL, CONF_MODEL_ID, CONF_NAME
+from homeassistant.const import (
+    CONF_ACCESS_TOKEN,
+    CONF_HOST,
+    CONF_IP_ADDRESS,
+    CONF_MAC,
+    CONF_MODEL,
+    CONF_MODEL_ID,
+    CONF_NAME,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.smart_tv.const import CONF_FINGERPRINT, CONF_FIRMWARE, DOMAIN
+from custom_components.smart_tv.samsung.ip_control import IpControlClient
+from custom_components.smart_tv.session import create_ip_control_session
 from tests.fakes.clock import Clock
-from tests.fakes.fake_tv import FINGERPRINT, HOST, MAC, TOKEN, UUID, FakeTv, Reply, device_answer, refused, unreachable
+from tests.fakes.fake_tv import (
+    FAILED,
+    FINGERPRINT,
+    HOST,
+    MAC,
+    TOKEN,
+    UUID,
+    FakeTv,
+    Reply,
+    device_answer,
+    refused,
+    unreachable,
+)
 
 pytestmark = pytest.mark.usefixtures("network")
 
@@ -134,6 +158,8 @@ async def test_token_that_cannot_be_checked(hass: HomeAssistant, clock: Clock, n
     typed = {"existing_token": {CONF_ACCESS_TOKEN: TOKEN}}
     network.script["powerControl"] = [SILENT]
     assert form_error(await submit(hass, clock, result, typed)) == "connection_lost"
+    network.script["powerControl"] = [FAILED]
+    assert form_error(await submit(hass, clock, result, typed)) == "tv_refused"
     network.ip_reply = Reply(error=refused())
     assert form_error(await submit(hass, clock, result, typed)) == "ip_remote_disabled"
     network.ip_reply = None
@@ -184,7 +210,10 @@ async def test_tv_goes_away_before_pairing(hass: HomeAssistant, clock: Clock, ne
         ({"code": -32002, "data": "Denied"}, "prompt_not_accepted"),
         ({"code": -32011}, "no_free_token"),
         (Reply(error=refused()), "ip_remote_disabled"),
+        (Reply(error=aiohttp.ConnectionTimeoutError()), "connection_lost"),
         (Reply(b"<html>"), "connection_lost"),
+        # A fault of ours, which must not put a second prompt on the screen.
+        (Reply(error=RuntimeError()), "unknown"),
     ],
 )
 async def test_pairing_fails(
@@ -208,6 +237,32 @@ async def test_closing_the_flow_ends_the_pairing(hass: HomeAssistant, clock: Clo
     hass.config_entries.flow.async_abort(result["flow_id"])
     await clock.settle()
     assert not [task for task in asyncio.all_tasks() if "smart_tv" in task.get_name()]
+
+
+@pytest.mark.parametrize("token", [None, TOKEN])
+async def test_nothing_stays_open(
+    hass: HomeAssistant, clock: Clock, network: FakeTv, monkeypatch: pytest.MonkeyPatch, token: str | None
+) -> None:
+    """Every conversation of the flow is over when the flow is."""
+    sessions: list[aiohttp.ClientSession] = []
+
+    def create(hass: HomeAssistant) -> aiohttp.ClientSession:
+        sessions.append(create_ip_control_session(hass))
+        return sessions[-1]
+
+    monkeypatch.setattr("custom_components.smart_tv.config_flow.create_ip_control_session", create)
+    monkeypatch.setattr("custom_components.smart_tv.async_setup_entry", AsyncMock(return_value=True))
+    monkeypatch.setattr("custom_components.smart_tv.async_unload_entry", AsyncMock(return_value=True))
+    with patch.object(IpControlClient, "close", autospec=True, side_effect=IpControlClient.close) as close:
+        result = await start(hass, clock)
+        if token is None:
+            await pair(hass, clock, result)
+        else:
+            await submit(hass, clock, result, {"existing_token": {CONF_ACCESS_TOKEN: token}})
+    # The certificate; then the token or the prompt, and the firmware.
+    assert len(sessions) == 3
+    assert all(session.closed for session in sessions)
+    assert close.await_count == 2
 
 
 @pytest.mark.parametrize("missed", [2, 5])
@@ -249,11 +304,25 @@ async def test_address_is_read_three_times(hass: HomeAssistant, clock: Clock, ne
     assert clock.elapsed == pytest.approx(4, abs=0.01)
 
 
-@pytest.mark.parametrize("typed", [f"  {HOST} ", f"http://{HOST}:8001/api/v2/"])
-async def test_address_as_people_type_it(hass: HomeAssistant, clock: Clock, network: FakeTv, typed: str) -> None:
-    """Spaces and a whole URL are understood."""
+@pytest.mark.parametrize(
+    ("typed", "host"),
+    [
+        (f"  {HOST} ", HOST),
+        (f"http://{HOST}:8001/api/v2/", HOST),
+        (f"{HOST}:8001", HOST),
+        ("192.0.2.1", "192.0.2.1"),
+        ("192.0.2.1:8001", "192.0.2.1"),
+        ("2001:db8::1", "2001:db8::1"),
+        ("[2001:db8::1]", "2001:db8::1"),
+    ],
+)
+async def test_address_as_people_type_it(
+    hass: HomeAssistant, clock: Clock, network: FakeTv, typed: str, host: str
+) -> None:
+    """Spaces, a port and a whole URL are understood."""
+    network.host = host
     assert form_error(await start(hass, clock, host=typed)) is None
-    assert network.requests[0].url.host == HOST
+    assert network.requests[0].url.host == host
 
 
 @pytest.mark.parametrize("typed", ["http://[", "a b/c?d"])
@@ -283,18 +352,24 @@ async def test_other_integrations_are_named(hass: HomeAssistant, clock: Clock, n
     assert (result["description_placeholders"] or {})["others"] == "–"
     hass.config_entries.flow.async_abort(result["flow_id"])
 
-    for domain, data, extra in [
+    entries: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
         ("samsungtv", {CONF_HOST: HOST}, {}),
         ("wake_on_lan", {CONF_MAC: MAC.replace(":", "-")}, {}),
         ("not_installed", {}, {"unique_id": f"uuid:{UUID.upper()}"}),
         ("cast", {CONF_HOST: "other.example", CONF_MAC: 5}, {"unique_id": "other"}),
         ("dlna_dmr", {CONF_HOST: HOST}, {"source": SOURCE_IGNORE}),
-    ]:
+        ("braviatv", {CONF_IP_ADDRESS: HOST}, {}),
+        # Our own, for another TV that once had this address.
+        (DOMAIN, {CONF_HOST: HOST}, {"unique_id": "other"}),
+        # Not text, as Home Assistant asks, but such integrations exist.
+        ("roku", {}, {"unique_id": 12345}),
+    ]
+    for domain, data, extra in entries:
         MockConfigEntry(domain=domain, data=data, **extra).add_to_hass(hass)
     for domain, details in [
         ("mqtt", {"connections": {(dr.CONNECTION_NETWORK_MAC, MAC)}}),
         ("upnp", {"identifiers": {("upnp", f"uuid:{UUID}")}}),
-        ("hue", {"identifiers": {("hue", "lamp")}}),
+        ("hue", {"identifiers": {("hue", 12345)}}),
     ]:
         other = MockConfigEntry(domain=domain)
         other.add_to_hass(hass)
@@ -302,7 +377,7 @@ async def test_other_integrations_are_named(hass: HomeAssistant, clock: Clock, n
 
     result = await start(hass, clock)
     assert (result["description_placeholders"] or {})["others"] == (
-        "MQTT, Samsung Smart TV, UPnP/IGD, Wake on LAN, not_installed"
+        "MQTT, Samsung Smart TV, Sony Bravia TV, UPnP/IGD, Wake on LAN, not_installed"
     )
 
 

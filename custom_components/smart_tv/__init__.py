@@ -12,7 +12,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartTvConfigEntry) -> b
     stored: a restart at night would otherwise leave nothing to turn it on with.
     """
     runtime = create_runtime(hass, entry)
-    # Also when the setup does not get further than the next line.
+    # Before anything that can fail: a setup that does not finish calls it too.
     entry.async_on_unload(runtime.async_close)
     await runtime.coordinator.async_config_entry_first_refresh()
     entry.runtime_data = runtime

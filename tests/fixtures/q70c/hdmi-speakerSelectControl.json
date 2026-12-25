@@ -1,0 +1,13 @@
+{
+  "captured": "2026-12-24T01:03:33+00:00",
+  "error": null,
+  "firmware": "T-PTMLCUABC-0090-2220.4",
+  "method": "speakerSelectControl",
+  "params": {
+    "AccessToken": "REDACTED-TOKEN"
+  },
+  "result": {
+    "speakerSelect": "AudioOut/Optical"
+  },
+  "state": "hdmi"
+}

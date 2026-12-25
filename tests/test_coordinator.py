@@ -45,7 +45,7 @@ async def test_states(running: Watched, tv: FakeTv) -> None:
     await running.clock.advance(60)
     assert running.seen == []
     tv.states["volume"] = 12
-    await running.clock.advance(10)
+    await running.poll()
     assert running.state().volume == 12
     assert len(running.seen) == 1
     assert running.state().read_at is not None
@@ -127,11 +127,12 @@ async def test_another_tv(running: Watched, tv: FakeTv) -> None:
     ours = tv.device
     tv.device = device_answer(duid="uuid:other")
     asked = len(tv.calls)
-    await running.clock.advance(30)
+    for _ in range(3):
+        await running.poll()
     assert error_key(running) == "another_tv"
     assert len(tv.calls) == asked
     tv.device = ours
-    await running.clock.advance(10)
+    await running.poll()
     assert running.coordinator.last_update_success
 
 

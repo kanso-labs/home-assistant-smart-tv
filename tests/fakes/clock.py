@@ -4,6 +4,15 @@ The event loop reads its time here, so `asyncio.sleep`, timeouts and Home
 Assistant's own timers all run on it, exactly and in order, and no test waits.
 `async_fire_time_changed` cannot do that: it measures from the real time, so
 after a jump of ten seconds a timer of one second fires at every step.
+
+Three limits:
+
+- A test must not wait by itself. `await asyncio.sleep(1)` in a test never ends,
+  since nobody moves the time meanwhile, and pytest's own timeout has to stop it.
+- Work in other threads is not waited for: Home Assistant's executor, and so its
+  storage and imports. `hass.async_block_till_done()` waits for that.
+- A timer runs a microsecond late, so one that sets itself again drifts: every ten
+  seconds is 359 times an hour, not 360.
 """
 
 import asyncio

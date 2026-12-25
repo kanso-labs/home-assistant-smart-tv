@@ -1,10 +1,12 @@
 """The IP Control client, against the fake TV, on time that stands still."""
 
 import asyncio
+import gc
 import json
 import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from typing import Any
+from unittest.mock import Mock
 
 import aiohttp
 import pytest
@@ -53,6 +55,11 @@ def methods(tv: FakeTv) -> list[str]:
     return [method for method, _ in tv.calls]
 
 
+def is_starting(client: IpControlClient) -> bool:
+    """The client's own answer, read fresh: mypy would keep the first one it saw."""
+    return client.is_starting
+
+
 # What is sent.
 
 
@@ -63,7 +70,7 @@ async def test_request_on_the_wire(tv: FakeTv, clock: Clock, client: IpControlCl
 
     first, second = tv.requests
     assert (first.method, str(first.url)) == ("POST", f"https://{HOST}:1516/")
-    assert first.headers == {"Accept": "application/json", "Connection": "close", "Content-Type": "application/json"}
+    assert first.headers == {"Accept": "application/json", "Content-Type": "application/json"}
     assert first.options["ssl"].fingerprint == FINGERPRINT
     assert first.options["timeout"] == aiohttp.ClientTimeout(total=5, connect=3)
     assert json.loads(first.body or b"") == {
@@ -251,6 +258,12 @@ async def test_failure_with_nobody_waiting(tv: FakeTv, clock: Clock, client: IpC
     abandoned.cancel()
     await clock.advance(1)
     assert await clock.run(client.read_power()) is PowerState.ON
+    # asyncio would report an error that nobody looked at.
+    reported: list[dict[str, Any]] = []
+    asyncio.get_running_loop().set_exception_handler(lambda _, context: reported.append(context))
+    del abandoned
+    gc.collect()
+    assert reported == []
 
 
 async def test_close(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
@@ -260,10 +273,41 @@ async def test_close(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
     await client.close()
     results = await asyncio.gather(*waiting, return_exceptions=True)
     assert [type(result) for result in results] == [TvConnectionError, TvConnectionError]
+    # The TV has the first one already.
+    assert [result.sent for result in results if isinstance(result, TvConnectionError)] == [True, False]
     with pytest.raises(TvConnectionError):
         await client.read_power()
     assert methods(tv) == ["powerControl"]
     await client.close()
+
+
+async def test_close_during_power_on(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
+    """A `powerOn` that the TV had already may have worked."""
+    turning_on = asyncio.create_task(client.power_on())
+    await clock.settle()
+    await client.close()
+    assert await turning_on is PowerOnAnswer.UNANSWERED
+
+
+async def test_close_waits_for_the_request(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
+    """Once closed, nothing of the client runs any more."""
+    waiting = asyncio.create_task(client.read_power())
+    await clock.settle()
+    await client.close()
+    assert not [task for task in asyncio.all_tasks() if task.get_name() == "smart_tv IP Control queue"]
+    with pytest.raises(TvConnectionError):
+        await waiting
+
+
+async def test_close_that_is_cancelled(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
+    """Whoever waits hears of it even then."""
+    waiting = [asyncio.create_task(client.read_power()), asyncio.create_task(client.set_volume(5))]
+    await clock.settle()
+    closing = asyncio.create_task(client.close())
+    await asyncio.sleep(0)
+    closing.cancel()
+    results = await clock.run(asyncio.wait_for(asyncio.gather(*waiting, return_exceptions=True), 1))
+    assert [type(result) for result in results] == [TvConnectionError, TvConnectionError]
 
 
 async def test_close_before_the_first_request_starts(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
@@ -304,6 +348,47 @@ async def test_silence_pauses_background_reads(tv: FakeTv, clock: Clock, client:
         await clock.run(client.read_states(Priority.BACKGROUND))
     await clock.advance(0.2)
     assert (await clock.run(client.read_states(Priority.BACKGROUND))).volume == 10
+
+
+@pytest.mark.parametrize(
+    "reply", [Reply(b"x" * 70000), Reply(error=aiohttp.ClientResponseError(Mock(), ())), Reply(b"<html>")]
+)
+async def test_useless_answer_ends_the_pause(tv: FakeTv, clock: Clock, client: IpControlClient, reply: Reply) -> None:
+    """A TV that answers nonsense is not silent."""
+    tv.script["remoteKeyControl"] = [SILENT, reply]
+    for error in (TvTimeoutError, TvResponseError):
+        with pytest.raises(error):
+            await clock.run(client.send_key("enter"))
+    assert (await clock.run(client.read_states(Priority.BACKGROUND))).volume == 10
+
+
+async def test_error_for_another_request(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
+    """A rejected token in the answer to another request does not stop this client."""
+    tv.script["powerControl"] = [
+        Reply.json({"id": "77", "error": {"code": -32010}}),
+        Reply.json({"id": None, "error": FAILED}),
+    ]
+    with pytest.raises(TvResponseError):
+        await clock.run(client.read_power())
+    with pytest.raises(CommandRefusedError):
+        await clock.run(client.read_power())
+    assert await clock.run(client.read_power()) is PowerState.ON
+
+
+async def test_error_code_that_is_no_number(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
+    """JSON as Python reads it knows infinity."""
+    tv.ip_reply = Reply(b'{"error": {"code": Infinity}}')
+    with pytest.raises(TvResponseError):
+        await clock.run(client.read_power())
+
+
+async def test_merged_read_waits_as_long_as_the_most_patient(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
+    """A short probe does not cut short the read that joins it."""
+    tv.latency = 3
+    first = asyncio.create_task(client.set_volume(1))
+    reads = [asyncio.create_task(client.read_power(timeout=limit)) for limit in (2.0, 5.0, 2.0)]
+    await clock.run(asyncio.gather(first, *reads))
+    assert methods(tv) == ["directVolumeControl", "powerControl"]
 
 
 @pytest.mark.parametrize("answer", [None, FAILED])
@@ -469,6 +554,10 @@ async def test_token_and_the_tvs_words_stay_out_of_logs_and_errors(
         (SILENT, PowerOnAnswer.UNANSWERED),
         (Reply(error=aiohttp.ServerDisconnectedError()), PowerOnAnswer.UNANSWERED),
         (Reply(error=ConnectionResetError()), PowerOnAnswer.UNANSWERED),
+        (Reply(b"<html>"), PowerOnAnswer.UNANSWERED),
+        (Reply(b"", 503), PowerOnAnswer.UNANSWERED),
+        (Reply.json({"id": "77", "result": {}}), PowerOnAnswer.UNANSWERED),
+        (Reply(error=aiohttp.ClientResponseError(Mock(), ())), PowerOnAnswer.UNANSWERED),
     ],
 )
 async def test_power_on_that_may_have_worked(
@@ -483,6 +572,7 @@ async def test_power_on_that_may_have_worked(
         tv.script["powerControl"] = [step]
     assert await clock.run(client.power_on()) is expected
     assert tv.calls == [("powerControl", {"power": "powerOn"})]
+    assert is_starting(client)
 
 
 @pytest.mark.parametrize(
@@ -501,6 +591,49 @@ async def test_power_on_that_did_not_work(
     tv.ip_reply = reply
     with pytest.raises(expected):
         await clock.run(client.power_on())
+    assert not is_starting(client)
+
+
+async def test_window_starts_when_power_on_is_sent(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
+    """Not while it waits in the queue; a second one does not make it longer, whether it is sent or not."""
+    tv.latency = 4
+    reading = asyncio.create_task(client.read_states())
+    turning_on = asyncio.create_task(client.power_on())
+    await clock.advance(3)
+    assert not is_starting(client)
+    await clock.run(turning_on)
+    assert reading.done()
+
+    await clock.run(client.power_on())
+    tv.ip_reply = Reply(error=refused())
+    with pytest.raises(TvRefusedError):
+        await clock.run(client.power_on())
+    await clock.advance(4 + 89 - clock.elapsed)
+    assert is_starting(client)
+    await clock.advance(2)
+    assert not is_starting(client)
+
+
+async def test_window_can_end_early(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
+    """Once whoever watches the TV says that it is ready, silence counts again."""
+    await clock.run(client.power_on())
+    client.end_starting()
+    assert not is_starting(client)
+    tv.ip_reply = SILENT
+    with pytest.raises(TvTimeoutError):
+        await clock.run(client.read_power(Priority.BACKGROUND))
+    with pytest.raises(TvPausedError):
+        await clock.run(client.read_power(Priority.BACKGROUND))
+
+
+async def test_window_does_not_start_with_another_certificate(
+    tv: FakeTv, clock: Clock, client: IpControlClient
+) -> None:
+    """Nothing was sent then."""
+    tv.fingerprint = bytes(32)
+    with pytest.raises(TvCertificateError):
+        await clock.run(client.power_on())
+    assert not is_starting(client)
 
 
 # Pairing.

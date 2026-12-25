@@ -11,7 +11,9 @@
       "no_free_token": "The TV has no room for another paired device. Remove one that you no longer use from the TV's list of devices, then try again.",
       "prompt_not_accepted": "The TV did not get an \"Allow\". Close the TV's home screen, keep the remote at hand, and try again.",
       "token_rejected": "The TV does not recognize this access token.",
-      "tv_is_off": "The TV is off. Turn it on, then continue."
+      "tv_is_off": "The TV is off. Turn it on, then continue.",
+      "tv_refused": "The TV answered, but refused. Check that it is on and shows an input or a channel, then try again.",
+      "unknown": "Something unexpected went wrong. Home Assistant's log says what."
     },
     "progress": {
       "pairing": "Look at the TV: it is asking for permission to connect. Choose \"Allow\" with the TV's remote. The question stays on the screen for about 30 seconds."

@@ -1,0 +1,19 @@
+{
+  "captured": "2026-12-24T01:01:38+00:00",
+  "error": null,
+  "firmware": "T-PTMLCUABC-0090-2220.4",
+  "method": "getTVStates",
+  "params": {
+    "AccessToken": "REDACTED-TOKEN"
+  },
+  "result": {
+    "inputSource": "HDMI2",
+    "mute": "muteOff",
+    "pictureMode": "FilmmakerMode",
+    "pictureSize": "16:9",
+    "soundMode": "ExternalStandard",
+    "speakerSelect": "optical",
+    "volume": 0
+  },
+  "state": "app"
+}

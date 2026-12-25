@@ -3,14 +3,13 @@
 import asyncio
 from collections.abc import Coroutine
 from typing import Any
-from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from custom_components.smart_tv.power import TvPower
 from custom_components.smart_tv.samsung.errors import TvRefusedError
-from custom_components.smart_tv.samsung.ip_control import PowerOnAnswer
+from custom_components.smart_tv.samsung.ip_control import IpControlClient, PowerOnAnswer
 from tests.fakes.fake_tv import FAILED, METHOD_NOT_FOUND, UNAUTHORIZED, FakeTv, Reply, device_answer, refused
 from tests.watched import Watched
 
@@ -115,7 +114,7 @@ async def test_unreachable_from_the_start(watched: Watched, tv: FakeTv) -> None:
     assert watched.state().is_on is False
     tv.rest_reply = tv.ip_reply = None
     tv.switch(on=False)
-    await watched.clock.advance(10)
+    await watched.poll()
     assert watched.power() is TvPower.STANDBY
 
 
@@ -263,12 +262,22 @@ async def test_token_rejected_while_starting(standby: Watched, tv: FakeTv) -> No
 
 async def test_repeat_that_fails(standby: Watched, tv: FakeTv, monkeypatch: pytest.MonkeyPatch) -> None:
     """A repeated `powerOn` that fails is not repeated, and does not end the wait."""
+    tv.turns_on_after = None
     client = standby.entry.runtime_data.ip_control
-    power_on = AsyncMock(side_effect=[PowerOnAnswer.ACCEPTED, TvRefusedError()])
+    assert isinstance(client, IpControlClient)
+    send = client.power_on
+    sent: list[int] = []
+
+    async def power_on() -> PowerOnAnswer:
+        sent.append(1)
+        if len(sent) > 1:
+            raise TvRefusedError
+        return await send()
+
     monkeypatch.setattr(client, "power_on", power_on)
     turning_on = asyncio.ensure_future(standby.coordinator.async_turn_on())
     await standby.clock.advance(40)
-    assert power_on.await_count == 2
+    assert len(sent) == 2
     tv.switch(on=True)
     await standby.clock.run(turning_on)
     assert standby.power() is TvPower.ON

@@ -5,6 +5,7 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.smart_tv.samsung.errors import TvConnectionError
 from tests.fakes.fake_tv import FakeTv, Reply, device_answer, refused
 
 
@@ -28,10 +29,16 @@ async def test_entry_loads_and_unloads(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert state(entry) is ConfigEntryState.LOADED
+    runtime = entry.runtime_data
+    asked = len(network.calls)
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert state(entry) is ConfigEntryState.NOT_LOADED
+    assert runtime.ip_control_session.closed
+    with pytest.raises(TvConnectionError):
+        await runtime.ip_control.read_power()
+    assert len(network.calls) == asked
 
 
 @pytest.mark.parametrize(

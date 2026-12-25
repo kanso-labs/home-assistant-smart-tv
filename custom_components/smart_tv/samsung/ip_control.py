@@ -55,9 +55,8 @@ POWER_ON_WINDOW = 90.0
 
 PAIRING_METHOD = "createAccessToken"
 
-# Both are needed: without them some models answer HTTP 400. A connection is used
-# once, so that the TV is free for another controller between two requests.
-HEADERS = {"Accept": "application/json", "Connection": "close", "Content-Type": "application/json"}
+# Both are needed: without them some models answer HTTP 400.
+HEADERS = {"Accept": "application/json", "Content-Type": "application/json"}
 
 PARSE_ERROR = -32700
 FAILED = -32002
@@ -135,7 +134,11 @@ class IpControlClient:
         token: str | None = None,
         port: int = IP_CONTROL_PORT,
     ) -> None:
-        """Talk to one TV, through a session that somebody else owns."""
+        """Talk to one TV, through a session that somebody else owns.
+
+        It has to come from `create_session`: any other keeps connections open, and
+        the queue only holds back requests.
+        """
         self._session = session
         self._url = _root(host, port)
         self._fingerprint = fingerprint
@@ -147,7 +150,8 @@ class IpControlClient:
         self._worker: asyncio.Task[None] | None = None
         self._closed = False
         self._paused_until = 0.0
-        # Until then, a TV that does not answer is only starting.
+        # Until then, a TV that does not answer is only starting. It counts from the
+        # moment that `powerOn` is sent.
         self._starting_until = 0.0
         self._stopped_by: TokenRejectedError | TvCertificateError | None = None
         self._logged_params: set[str] = set()
@@ -160,6 +164,15 @@ class IpControlClient:
     def fault(self) -> TokenRejectedError | TvCertificateError | None:
         """Why nothing is sent any more, if that is so."""
         return self._stopped_by
+
+    @property
+    def is_starting(self) -> bool:
+        """Whether a `powerOn` was sent that the TV may still be busy with."""
+        return asyncio.get_running_loop().time() < self._starting_until
+
+    def end_starting(self) -> None:
+        """Say that the TV is ready, or did not turn on: its silence counts again."""
+        self._starting_until = 0.0
 
     # What the TV can be asked.
 
@@ -193,13 +206,16 @@ class IpControlClient:
 
     async def power_on(self) -> PowerOnAnswer:
         """Send `powerOn`, once. Raises only if it did not reach the TV, or was not allowed."""
-        self._starting_until = asyncio.get_running_loop().time() + POWER_ON_WINDOW
         try:
             await self._write("powerControl", power="powerOn")
-        except CommandRefusedError as err:
-            if err.code != FAILED:
-                raise
-            return PowerOnAnswer.REFUSED
+        except CommandError as err:
+            if err.code == FAILED:
+                return PowerOnAnswer.REFUSED
+            self.end_starting()
+            raise
+        except TvResponseError:
+            # It reached the TV, whatever this answer means.
+            return PowerOnAnswer.UNANSWERED
         except TvConnectionError as err:
             if not err.sent:
                 raise
@@ -233,13 +249,14 @@ class IpControlClient:
     async def close(self) -> None:
         """Stop for good. Whoever is still waiting gets an error."""
         self._closed = True
-        if self._worker is not None:
-            self._worker.cancel()
-            await asyncio.wait([self._worker])
+        # Before the wait below, which may itself be cancelled.
         for job in self._queue:
             _fail(job, _closed())
         self._queue.clear()
         self._shared.clear()
+        if self._worker is not None:
+            self._worker.cancel()
+            await asyncio.wait([self._worker])
 
     # The queue.
 
@@ -256,7 +273,7 @@ class IpControlClient:
         """Queue a request, or join a read that is already queued, and wait for it."""
         if self._closed:
             raise _closed()
-        job = self._share(method, params, priority)
+        job = self._share(method, params, priority, limit)
         if job is None:
             job = _Job(method, params, priority, limit)
             self._queue.append(job)
@@ -273,7 +290,7 @@ class IpControlClient:
                 # Everybody who wanted it was cancelled before it was sent.
                 self._forget(job)
 
-    def _share(self, method: str, params: Mapping[str, Any], priority: Priority) -> _Job | None:
+    def _share(self, method: str, params: Mapping[str, Any], priority: Priority, limit: float) -> _Job | None:
         """The queued read that also answers this one, if there is one."""
         if params or method == PAIRING_METHOD:
             # A read from before a write must not answer one from after it.
@@ -281,6 +298,7 @@ class IpControlClient:
             return None
         if (job := self._shared.get(method)) is not None:
             job.priority = min(job.priority, priority)
+            job.timeout = max(job.timeout, limit)
         return job
 
     def _forget(self, job: _Job) -> None:
@@ -299,7 +317,8 @@ class IpControlClient:
                 try:
                     result = await self._send(job)
                 except asyncio.CancelledError:
-                    _fail(job, _closed())
+                    # The TV may have it already.
+                    _fail(job, _closed(sent=True))
                     raise
                 except Exception as err:
                     # Ours or a bug, it belongs to whoever is waiting.
@@ -323,6 +342,9 @@ class IpControlClient:
         request_id = self._next_id
         self._next_id += 1
         started = self.asked_at = clock()
+        window = self._starting_until
+        if job.params.get("power") == "powerOn" and not self.is_starting:
+            self._starting_until = started + POWER_ON_WINDOW
         try:
             answer = await exchange(
                 self._session,
@@ -335,12 +357,20 @@ class IpControlClient:
             )
         except TvConnectionError as err:
             self.answers = False
+            if not err.sent:
+                # What was not sent starts nothing. An earlier one still counts.
+                self._starting_until = window
             if clock() - started >= SILENCE and clock() >= self._starting_until:
                 self._paused_until = clock() + PAUSE
             _LOGGER.debug("%s failed: %s", job.method, err)
             raise
+        except TvResponseError:
+            # No use to us, but the TV is not silent.
+            self._paused_until = 0.0
+            raise
         except TvCertificateError as err:
             self.answers = False
+            self._starting_until = window
             self._stopped_by = err
             raise
         self._paused_until = 0.0
@@ -366,11 +396,13 @@ class IpControlClient:
         except TvResponseError:
             answer.check_status()
             raise
-        if (error := _error_in(data)) is not None:
+        error = _error_in(data)
+        # An error may come without an id, when the TV did not get as far as reading it.
+        if str(data.get("id")) != str(request_id) and (error is None or data.get("id") is not None):
+            raise TvResponseError("The TV answered another request")
+        if error is not None:
             raise self._error(method, error)
         answer.check_status()
-        if str(data.get("id")) != str(request_id):
-            raise TvResponseError("The TV answered another request")
         if "result" not in data:
             raise TvResponseError("The TV's answer holds no result")
         return data["result"]
@@ -379,7 +411,7 @@ class IpControlClient:
         """Turn an error answer into the exception for its code."""
         try:
             code = int(error["code"])
-        except KeyError, TypeError, ValueError:
+        except KeyError, OverflowError, TypeError, ValueError:
             raise TvResponseError("The TV answered with an error that has no code") from None
         _LOGGER.debug("%s answered error %s: %s", method, code, self._redact(error.get("data") or error.get("message")))
         if code == PARSE_ERROR and method != PAIRING_METHOD:
@@ -406,8 +438,8 @@ def _error_in(data: Mapping[str, Any]) -> Mapping[str, Any] | None:
     return data if "code" in data and "result" not in data else None
 
 
-def _closed() -> TvConnectionError:
-    return TvConnectionError("The conversation with the TV was closed", sent=False)
+def _closed(*, sent: bool = False) -> TvConnectionError:
+    return TvConnectionError("The conversation with the TV was closed", sent=sent)
 
 
 def _fail(job: _Job, error: BaseException) -> None:
