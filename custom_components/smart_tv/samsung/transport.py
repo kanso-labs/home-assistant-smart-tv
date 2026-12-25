@@ -14,8 +14,11 @@ from .errors import TvCertificateError, TvConnectionError, TvRefusedError, TvRes
 # is not a TV's answer, and is not worth the memory.
 MAX_BODY = 64 * 1024
 
-# How long the connection itself may take, within the whole exchange's timeout.
+# How long the connection itself may take: at most this, and always less than the
+# whole exchange. Were they equal, aiohttp would report a connection that was never
+# made as an answer that never came.
 CONNECT_TIMEOUT = 3.0
+CONNECT_SHARE = 0.8
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +63,7 @@ async def exchange(
     A redirect is never followed: no TV has a reason to send one, and the request
     may carry a token.
     """
-    limits = aiohttp.ClientTimeout(total=timeout, connect=min(CONNECT_TIMEOUT, timeout))
+    limits = aiohttp.ClientTimeout(total=timeout, connect=min(CONNECT_TIMEOUT, timeout * CONNECT_SHARE))
     certificate = aiohttp.Fingerprint(fingerprint) if fingerprint is not None else True
     try:
         async with session.request(
@@ -78,6 +81,9 @@ async def exchange(
         if isinstance(err.os_error, ConnectionRefusedError):
             raise TvRefusedError from err
         raise TvConnectionError("The TV could not be reached", sent=False) from err
+    except aiohttp.ClientResponseError:
+        # Not HTTP. Without a cause, again: this one quotes what the TV sent.
+        raise TvResponseError("The TV's answer is not HTTP") from None
     except (aiohttp.ClientError, OSError) as err:
         # Without a cause: some of these quote what the TV sent.
         raise TvConnectionError(f"The connection to the TV broke off ({type(err).__name__})", sent=True) from None

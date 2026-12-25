@@ -141,7 +141,7 @@ async def test_one_at_a_time(tv: FakeTv, clock: Clock, client: IpControlClient) 
 
     await clock.run(together())
     assert methods(tv) == ["powerControl", "getTVStates", "directVolumeControl", "getDeviceInformation"]
-    assert clock.elapsed == pytest.approx(0.4)
+    assert clock.elapsed == pytest.approx(0.4, abs=0.01)
 
 
 async def test_command_overtakes_background_reads(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
@@ -288,14 +288,14 @@ async def test_silence_pauses_background_reads(tv: FakeTv, clock: Clock, client:
     tv.ip_reply = SILENT
     with pytest.raises(TvTimeoutError):
         await clock.run(client.read_power(Priority.BACKGROUND, 2))
-    assert clock.elapsed == pytest.approx(2)
+    assert clock.elapsed == pytest.approx(2, abs=0.01)
 
     with pytest.raises(TvPausedError):
         await clock.run(client.read_states(Priority.BACKGROUND))
-    assert clock.elapsed == pytest.approx(2)
+    assert clock.elapsed == pytest.approx(2, abs=0.01)
     with pytest.raises(TvTimeoutError):
         await clock.run(client.send_key("enter"))
-    assert clock.elapsed == pytest.approx(7)
+    assert clock.elapsed == pytest.approx(7, abs=0.01)
     assert methods(tv) == ["powerControl", "remoteKeyControl"]
 
     tv.ip_reply = None

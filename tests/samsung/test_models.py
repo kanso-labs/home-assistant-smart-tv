@@ -66,6 +66,7 @@ def test_other_models(name: str, device_id: str, power: PowerState | None) -> No
     ("field", "value", "attribute", "expected"),
     [
         ("PowerState", "ON", "power", PowerState.ON),
+        ("PowerState", "", "power", PowerState.STANDBY),
         ("PowerState", "dreaming", "power", None),
         ("PowerState", 1, "power", None),
         ("OS", "Linux", "is_tizen", False),
@@ -75,7 +76,6 @@ def test_other_models(name: str, device_id: str, power: PowerState | None) -> No
         ("wifiMac", "00-00-5E-00-53-0A", "mac", "00:00:5e:00:53:0a"),
         ("wifiMac", "00:00:00:00:00:00", "mac", None),
         ("wifiMac", "none", "mac", None),
-        ("duid", None, "device_id", "00000000-0000-4000-8000-000000000002"),
     ],
 )
 def test_odd_fields(field: str, value: object, attribute: str, expected: object) -> None:
@@ -83,7 +83,32 @@ def test_odd_fields(field: str, value: object, attribute: str, expected: object)
     assert getattr(DeviceInfo.from_answer(device_answer(**{field: value})), attribute) == expected
 
 
-@pytest.mark.parametrize("answer", [{}, {"device": "TV"}, {"device": {"name": "TV"}}])
+@pytest.mark.parametrize(
+    ("duid", "device", "top"),
+    [
+        ("uuid:0000-ABCD", "uuid:1", "uuid:2"),
+        ("0000-abcd", None, None),
+        (None, "uuid:0000-abcd", "uuid:2"),
+        ("uuid:", "uuid:0000-abcd", "uuid:2"),
+        (None, None, "uuid:0000-abcd"),
+        (" ", "uuid: ", "uuid:0000-abcd"),
+    ],
+)
+def test_device_id(duid: str | None, device: str | None, top: str | None) -> None:
+    """The first of the three places that holds an ID counts, always spelled the same."""
+    answer = {"device": {"duid": duid, "id": device}, "id": top}
+    assert DeviceInfo.from_answer(answer).device_id == "0000-abcd"
+
+
+def test_raw_answer_is_kept_whole() -> None:
+    """The diagnostics get the answer as it came."""
+    answer = device_answer()
+    assert DeviceInfo.from_answer(answer).raw is answer
+
+
+@pytest.mark.parametrize(
+    "answer", [{"device": {"duid": "uuid:"}, "id": "uuid:"}, {}, {"device": "TV"}, {"device": {"name": "TV"}}]
+)
 def test_answer_without_a_device(answer: dict[str, Any]) -> None:
     """An answer that identifies no TV is an error."""
     with pytest.raises(TvResponseError):

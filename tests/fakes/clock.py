@@ -17,8 +17,8 @@ from homeassistant.util.async_ import get_scheduled_timer_handles
 # a number for the difference to be smaller than this.
 JUST_AFTER = 1e-6
 
-# Rounds of the loop that let everything that is ready run to its next wait.
-ROUNDS = 40
+# More rounds of the loop than any test needs before everything waits for time.
+ROUNDS = 1000
 
 
 class Clock:
@@ -29,6 +29,8 @@ class Clock:
         self._loop = loop
         self._freezer = freezer
         self.now = self.started = loop.time()
+        # Time passing inside a callback is this class at work, not a slow callback.
+        loop.slow_callback_duration = float("inf")
         loop.time = lambda: self.now  # type: ignore[method-assign]
 
     @property
@@ -40,6 +42,9 @@ class Clock:
         """Let everything run that needs no time to pass."""
         for _ in range(ROUNDS):
             await asyncio.sleep(0)
+            if not self._loop._ready:  # type: ignore[attr-defined]
+                return
+        raise AssertionError("Something runs for ever without waiting")
 
     async def advance(self, seconds: float) -> None:
         """Let some time pass, stopping at every timer on the way."""

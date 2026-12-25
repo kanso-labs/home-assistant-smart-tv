@@ -1,5 +1,8 @@
 """The REST client, against the fake TV."""
 
+import json
+from unittest.mock import Mock
+
 import aiohttp
 import pytest
 
@@ -11,7 +14,7 @@ from custom_components.smart_tv.samsung.errors import (
 )
 from custom_components.smart_tv.samsung.models import ApplicationStatus, PowerState
 from custom_components.smart_tv.samsung.rest import RestClient
-from tests.fakes.fake_tv import HOST, UUID, FakeTv, Reply, refused, unreachable
+from tests.fakes.fake_tv import HOST, UUID, FakeTv, Reply, device_answer, refused, unreachable
 
 
 async def test_read_device(tv: FakeTv) -> None:
@@ -23,7 +26,8 @@ async def test_read_device(tv: FakeTv) -> None:
     assert info.power is PowerState.ON
     (request,) = tv.requests
     assert (request.method, str(request.url)) == ("GET", f"http://{HOST}:8001/api/v2/")
-    assert request.options["timeout"] == aiohttp.ClientTimeout(total=3, connect=3)
+    timeout = request.options["timeout"]
+    assert (timeout.total, timeout.connect) == (3, pytest.approx(2.4))
     assert request.options["allow_redirects"] is False
 
 
@@ -36,6 +40,7 @@ async def test_read_device(tv: FakeTv) -> None:
         (TimeoutError(), TvTimeoutError, True),
         (aiohttp.SocketTimeoutError(), TvTimeoutError, True),
         (aiohttp.ServerDisconnectedError(), TvConnectionError, True),
+        (aiohttp.ClientPayloadError(), TvConnectionError, True),
         (ConnectionResetError(), TvConnectionError, True),
     ],
 )
@@ -56,13 +61,15 @@ async def test_failed_connections(
     [
         Reply(b"<html>secret</html>"),
         Reply(b"\xff\xfe"),
-        Reply(b"[" * 60_000),
+        Reply(b"[" * 1000),
         Reply(b'["secret"]'),
         Reply(b"{}"),
-        Reply(b"secret", status=500),
-        Reply(b" " * (64 * 1024 + 1)),
+        # Everything a good answer has, but for the status.
+        Reply.json(device_answer(), status=500),
+        Reply(json.dumps(device_answer()).encode().ljust(64 * 1024 + 1)),
+        Reply(error=aiohttp.ClientResponseError(Mock(), (), message="secret")),
     ],
-    ids=["html", "binary", "deep", "list", "empty", "status", "large"],
+    ids=["html", "binary", "cut", "list", "empty", "status", "large", "not-http"],
 )
 async def test_malformed_answers(tv: FakeTv, reply: Reply) -> None:
     """An answer that makes no sense is a typed error that does not quote it."""
@@ -72,6 +79,13 @@ async def test_malformed_answers(tv: FakeTv, reply: Reply) -> None:
             await RestClient(session, HOST).read_device()
     assert "secret" not in str(caught.value)
     assert caught.value.__cause__ is None
+
+
+async def test_largest_answer(tv: FakeTv) -> None:
+    """An answer of exactly 64 KiB is still read."""
+    tv.rest_reply = Reply(json.dumps(device_answer()).encode().ljust(64 * 1024))
+    async with tv.session() as session:
+        assert (await RestClient(session, HOST).read_device()).device_id == UUID
 
 
 async def test_applications(tv: FakeTv) -> None:
@@ -100,9 +114,14 @@ async def test_applications(tv: FakeTv) -> None:
 
 
 async def test_unknown_application(tv: FakeTv) -> None:
-    """The TV not knowing an application is an answer when reading, an error when launching."""
+    """The TV not knowing an application is an answer when reading, an error otherwise."""
     async with tv.session() as session:
         client = RestClient(session, HOST)
         assert await client.read_application("org.none") is None
         with pytest.raises(TvResponseError):
             await client.launch_application("org.none")
+        with pytest.raises(TvResponseError):
+            await client.close_application("org.none")
+        tv.rest_reply = Reply.json({"id": "org.none"}, status=500)
+        with pytest.raises(TvResponseError):
+            await client.read_application("org.none")
