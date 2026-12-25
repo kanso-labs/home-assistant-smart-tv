@@ -74,6 +74,8 @@ class _Pending:
 
     value: Any
     until: float
+    # Whether the next report replaces it, whatever that says.
+    superseded: bool = False
 
 
 class TvStateCoordinator(DataUpdateCoordinator[TvState]):
@@ -169,7 +171,8 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
         self._states = states
         self._states_at = self.hass.loop.time()
         for name in COMMANDED:
-            if name in self._pending and getattr(states, name) == self._pending[name].value:
+            pending = self._pending.get(name)
+            if pending is not None and (pending.superseded or getattr(states, name) == pending.value):
                 del self._pending[name]
 
     def _current(self) -> TvState:
@@ -239,6 +242,9 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
         optical output it reports 0 all along.
         """
         await self._async_send(lambda: self._ip_control.step_volume(up=up))
+        if (pending := self._pending.get("volume")) is not None:
+            # Set a moment ago, and no longer the volume to expect.
+            pending.superseded = True
 
     async def async_set_mute(self, *, muted: bool) -> None:
         """Mute, or unmute."""

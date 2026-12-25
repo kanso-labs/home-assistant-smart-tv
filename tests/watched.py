@@ -1,10 +1,15 @@
 """A config entry that is set up, and what its listeners were told."""
 
+import asyncio
+from typing import Any
+
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.loader import async_get_integration
+from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.smart_tv import PLATFORMS
 from custom_components.smart_tv.const import DOMAIN
 from custom_components.smart_tv.coordinator import TvState, TvStateCoordinator
 from custom_components.smart_tv.power import TvPower
@@ -29,6 +34,10 @@ class Watched:
         # Loaded first, in threads that take real time: it is not theirs to wait for.
         integration = await async_get_integration(self.hass, DOMAIN)
         await integration.async_get_component()
+        await integration.async_get_platforms(PLATFORMS)
+        for platform in PLATFORMS:
+            await async_setup_component(self.hass, platform, {})
+        await self.hass.async_block_till_done()
         self.entry.add_to_hass(self.hass)
         assert await self.clock.run(self.hass.config_entries.async_setup(self.entry.entry_id))
         assert self.entry.state is ConfigEntryState.LOADED
@@ -66,6 +75,18 @@ class Watched:
     def count(self, method: str, **params: str) -> int:
         """How many times a method was called, with these parameters if any are given."""
         return sum(name == method and (not params or sent == params) for name, sent in self.tv.calls)
+
+    async def act(self, domain: str, action: str, **data: Any) -> None:
+        """Run an action on the TV's entity of a domain, as a user would, to its end."""
+        await self.clock.run(self.start_action(domain, action, **data))
+
+    def start_action(self, domain: str, action: str, **data: Any) -> asyncio.Task[None]:
+        """Run an action, and leave the time to the test."""
+        data["entity_id"] = f"{domain}.fake_tv"
+        return asyncio.ensure_future(self._call(domain, action, data))
+
+    async def _call(self, domain: str, action: str, data: dict[str, Any]) -> None:
+        await self.hass.services.async_call(domain, action, data, blocking=True)
 
     def _note(self) -> None:
         self.seen.append((self.clock.elapsed, self.state()))

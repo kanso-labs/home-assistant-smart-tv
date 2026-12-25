@@ -9,6 +9,7 @@ from homeassistant.components.media_player import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .coordinator import TvStateCoordinator
 from .entity import SmartTvEntity
 from .failures import not_valid
 from .runtime import SmartTvConfigEntry
@@ -29,7 +30,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: SmartTvConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     """Add the media player of a TV."""
-    async_add_entities([SmartTvMediaPlayer(entry.runtime_data.coordinator, "media_player")])
+    async_add_entities([SmartTvMediaPlayer(entry.runtime_data.coordinator)])
 
 
 class SmartTvMediaPlayer(SmartTvEntity, MediaPlayerEntity):
@@ -37,7 +38,11 @@ class SmartTvMediaPlayer(SmartTvEntity, MediaPlayerEntity):
 
     _attr_device_class = MediaPlayerDeviceClass.TV
     _attr_name = None
-    _attr_source_list = list(INPUTS)
+
+    def __init__(self, coordinator: TvStateCoordinator) -> None:
+        """Show the inputs as sources."""
+        super().__init__(coordinator, "media_player")
+        self._attr_source_list = list(INPUTS)
 
     @property
     def state(self) -> MediaPlayerState | None:

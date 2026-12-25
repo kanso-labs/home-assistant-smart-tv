@@ -129,6 +129,7 @@ class FakeTv:
             "volume": 10,
         }
     )
+    firmware: str | None = "T-FAKE-0001.0"
     fingerprint: bytes = FINGERPRINT
     tokens: set[str] = field(default_factory=lambda: {TOKEN})
     # The token that the next pairing hands out.
@@ -281,7 +282,7 @@ class FakeTv:
         if method == "getDeviceInformation":
             return {
                 "result": {
-                    "FWVersion": "T-FAKE-0001.0",
+                    "FWVersion": self.firmware,
                     "modelID": self.device["device"].get("model"),
                     "serialNumber": SERIAL,
                 }
@@ -289,7 +290,8 @@ class FakeTv:
         if method == "remoteKeyControl":
             return {"result": params}
         if method == "volumeUpDnControl":
-            self.states["volume"] += 1 if params["control"] == "volumeUp" else -1
+            if self.states["speakerSelect"] == "internal":
+                self.states["volume"] += 1 if params["control"] == "volumeUp" else -1
             return {"result": params}
         name = {"directVolumeControl": "volume", "inputSourceControl": "inputSource", "muteControl": "mute"}.get(method)
         if name is None:

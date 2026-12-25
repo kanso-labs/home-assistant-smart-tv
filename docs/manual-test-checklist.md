@@ -31,9 +31,46 @@ its expected result; tick it with the kind of evidence it rests on, as
 - [ ] Adding the same TV again ends with "This TV is already set up".
 - [ ] After Home Assistant restarts with the TV in standby, the entry loads.
 
+## Power
+
+- [ ] `media_player.turn_off`: the state is `off` at once and stays off, and the
+      screen goes dark.
+- [ ] `media_player.turn_on` after 30 s, 10 minutes, 1 hour and a night in
+      standby: the screen comes on. The state is `on` within a few seconds, or
+      within 90 s when the TV leaves the network while it starts.
+- [ ] While the TV is starting, `media_player.volume_set` fails at once with
+      "The TV is still starting", and a second `turn_on` changes nothing.
+- [ ] `media_player.select_source` with HDMI 2 while the TV is off: the TV comes
+      up and ends on HDMI 2.
+- [ ] Turned off and on with the TV's own remote: Home Assistant follows within
+      12 s each way.
+- [ ] After a night in standby, the history of the media player shows no "on".
+- [ ] Unplugged for five minutes: the state is `off`, with one line in the log.
+      Plugged in again, it recovers without a reload.
+- [ ] After Home Assistant restarts with the TV in standby, the state is `off`
+      and `turn_on` works.
+
+## Volume and inputs
+
+- [ ] With the TV's own speakers, the volume set to 10 and to 25: the TV shows
+      the same number.
+- [ ] Volume changed with the TV's own remote appears within 10 s.
+- [ ] Mute on and off.
+- [ ] With a receiver on the optical output, there is no volume slider, and the
+      volume buttons still work.
+- [ ] Each connected input can be selected, and `source` follows a change made
+      with the TV's own remote.
+- [ ] An input with nothing connected fails with "The TV refused".
+- [ ] A volume command while the TV is off fails with "The TV is off".
+
+## Device
+
+- [ ] The device shows the model, the model ID, the firmware and the MAC address
+      that the TV's own menu shows.
+
 ## Translations
 
-- [ ] With the profile in Portuguese, no English text appears in the flow; with
-      the profile in English, no Portuguese.
+- [ ] With the profile in Portuguese, no English text appears in the flow or the
+      errors; with the profile in English, no Portuguese.
 - [ ] The Portuguese names of the TV's menus and buttons are the ones the TV
       shows.
