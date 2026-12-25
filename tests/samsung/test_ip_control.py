@@ -362,6 +362,22 @@ async def test_useless_answer_ends_the_pause(tv: FakeTv, clock: Clock, client: I
     assert (await clock.run(client.read_states(Priority.BACKGROUND))).volume == 10
 
 
+async def test_answers_after_two_in_a_row(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
+    """Only two lost requests in a row mean that nobody answers, and any answer counts."""
+    assert client.answers is None
+    lost = Reply(error=TimeoutError())
+    assert await clock.run(client.read_power()) is PowerState.ON
+    for reply in (lost, FAILED, lost, Reply(b"<html>"), lost, Reply(b"x" * 70000), lost):
+        tv.script["remoteKeyControl"] = [reply]
+        with pytest.raises(SmartTvError):
+            await clock.run(client.send_key("enter"))
+        assert client.answers is True
+    tv.script["remoteKeyControl"] = [lost]
+    with pytest.raises(SmartTvError):
+        await clock.run(client.send_key("enter"))
+    assert client.answers is False
+
+
 async def test_error_for_another_request(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
     """A rejected token in the answer to another request does not stop this client."""
     tv.script["powerControl"] = [

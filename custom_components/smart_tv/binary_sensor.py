@@ -38,5 +38,5 @@ class IpControlSensor(SmartTvEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool | None:
-        """Whether it answered the last request; None before the first."""
+        """Whether it answers; None until that is known."""
         return self.coordinator.ip_control_answers
