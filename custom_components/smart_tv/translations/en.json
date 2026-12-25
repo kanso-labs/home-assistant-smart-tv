@@ -49,12 +49,22 @@
       }
     }
   },
+  "entity": {
+    "binary_sensor": {
+      "ip_control": {
+        "name": "IP Control"
+      }
+    }
+  },
   "exceptions": {
     "another_tv": {
       "message": "Another TV answers at this address."
     },
     "certificate_changed": {
       "message": "The TV presents another certificate than the one it was set up with, so nothing was sent to it."
+    },
+    "hold_not_possible": {
+      "message": "Keys cannot be held down on this TV, only pressed. Leave out hold_secs."
     },
     "input_not_selected": {
       "message": "The TV did not change to this input."
@@ -97,6 +107,9 @@
     },
     "tv_is_starting": {
       "message": "The TV is still starting."
+    },
+    "unknown_key": {
+      "message": "This TV has no key called \"{key}\". It has: {keys}."
     },
     "unknown_source": {
       "message": "This TV has no source called \"{source}\". It has: {sources}."

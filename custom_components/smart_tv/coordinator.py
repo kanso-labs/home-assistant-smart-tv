@@ -45,6 +45,10 @@ SETTLING = 10.0
 SETTLING_STEP = 2.0
 SELECTIONS = 3
 
+# Keys go first: the poll waits until this long after the last one, so that a run of
+# them does not queue behind its reads, but for no longer than one interval in all.
+AFTER_KEYS = 2.0
+
 # What a command can change.
 COMMANDED = ("volume", "muted", "input_source")
 
@@ -104,6 +108,7 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
         self._firmware_due = True
         self._pending: dict[str, _Pending] = {}
         self._confirmation: asyncio.Task[None] | None = None
+        self._keys_until = 0.0
         # Which selection of an input was the last.
         self._selection = object()
 
@@ -118,6 +123,7 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
 
     async def _async_update_data(self) -> TvState:
         """Look at the TV once. A TV that is off, or silent, is not a failure."""
+        await self._async_let_keys_pass()
         await self.power.async_poll()
         if self.power.stranger is not None:
             raise _update_failed(self.power.stranger)
@@ -137,6 +143,15 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
         if self._refusals >= REFUSALS:
             raise _update_failed("refused")
         return self._current()
+
+    async def _async_let_keys_pass(self) -> None:
+        """Wait for a run of keys to end."""
+        clock = self.hass.loop.time
+        latest = clock() + INTERVAL.total_seconds()
+        until = self._keys_until
+        while until > clock():
+            await asyncio.sleep(until - clock())
+            until = min(self._keys_until, latest)
 
     async def _async_read_states(self) -> None:
         """Read the volume, the input and the modes; keep the old ones if that fails."""
@@ -167,6 +182,14 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
         devices = dr.async_get(self.hass)
         for device in dr.async_entries_for_config_entry(devices, self.config_entry.entry_id):
             devices.async_update_device(device.id, sw_version=firmware)
+
+    @property
+    def ip_control_answers(self) -> bool | None:
+        """Whether IP Control answers to our token; None before it was asked.
+
+        Another TV at the address is not asked, and does not count.
+        """
+        return False if self.power.stranger is not None else self._ip_control.answers
 
     def _keep(self, states: TvStates) -> None:
         self._refusals = 0
@@ -200,7 +223,7 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
                 "read_at": self._states_at,
             }
         known |= {name: pending.value for name, pending in self._pending.items()}
-        return TvState(power=power.state, is_on=power.is_on, ip_control=self._ip_control.answers, **known)
+        return TvState(power=power.state, is_on=power.is_on, ip_control=self.ip_control_answers, **known)
 
     @callback
     def _publish(self) -> None:
@@ -296,6 +319,20 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
     def _reported_input(self) -> str | None:
         """The input that the TV itself last reported."""
         return self._states.input_source if self._states is not None else None
+
+    async def async_press_key(self, key: str) -> None:
+        """Press a key of the remote, by the TV's name for it.
+
+        What it changes, if anything, is for the next poll to see.
+        """
+        self.power.check_ready()
+        self._keys_pressed()
+        with translated_errors():
+            await self._ip_control.send_key(key)
+        self._keys_pressed()
+
+    def _keys_pressed(self) -> None:
+        self._keys_until = self.hass.loop.time() + AFTER_KEYS
 
     async def _async_send(self, send: Callable[[], Awaitable[None]], **expected: Any) -> None:
         """Send a command, show at once what it should do, and see later if it did."""
