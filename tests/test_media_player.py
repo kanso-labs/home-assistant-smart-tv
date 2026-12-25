@@ -232,6 +232,24 @@ async def test_source_of_a_tv_that_is_off(hass: HomeAssistant, standby: Watched,
     assert standby.count("inputSourceControl") == 2
 
 
+@pytest.mark.parametrize("rest", [None, Reply(error=TimeoutError())], ids=["both answer", "REST is silent"])
+async def test_source_right_after_the_remote(
+    hass: HomeAssistant, standby: Watched, tv: FakeTv, rest: Reply | None
+) -> None:
+    """A TV that somebody has just turned on takes the input at once, before any poll."""
+    tv.rest_reply = rest
+    tv.switch(on=True)
+    await standby.act("media_player", "select_source", source="HDMI 2")
+    assert player(hass).state == "on"
+    assert player(hass).attributes["source"] == "HDMI 2"
+    assert tv.states["inputSource"] == "HDMI2"
+    assert standby.count("powerControl", power="powerOn") == 0
+    await standby.act("media_player", "volume_set", volume_level=0.2)
+    await standby.clock.advance(40)
+    assert player(hass).state == "on"
+    assert player(hass).attributes["volume_level"] == 0.2
+
+
 async def test_source_that_is_never_taken(standby: Watched, tv: FakeTv) -> None:
     """After three times the user is told."""
     started = standby.clock.now
