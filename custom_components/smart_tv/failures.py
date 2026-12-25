@@ -44,8 +44,8 @@ def key_for(error: SmartTvError) -> str:
             return "no_connection"
         case TvConnectionError():
             return "no_answer"
-        case _:
-            return "strange_answer"
+    # An answer that cannot be understood.
+    return "strange_answer"
 
 
 @contextmanager
