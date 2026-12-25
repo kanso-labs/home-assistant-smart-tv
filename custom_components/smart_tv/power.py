@@ -60,7 +60,7 @@ class TvPower(Enum):
 class Why(Enum):
     """What a change of the power state rests on."""
 
-    # A poll found it, with nothing to contradict.
+    # A poll found it, or a turn-on, with nothing to contradict.
     SEEN = "seen"
     # A second look, at both interfaces, said the same.
     CONFIRMED = "confirmed"
@@ -265,7 +265,7 @@ class PowerController:
         if ip_control is PowerState.ON and self._task is None and self._state is not TvPower.ON:
             # The commands after this one must not wait for the poll to find out.
             self._missed = 0
-            self._set(TvPower.ON)
+            self._set(TvPower.ON, Why.SEEN)
             self._changed(await self._async_first_states())
         if (ip_control or rest) is PowerState.ON:
             return
