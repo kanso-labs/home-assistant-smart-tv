@@ -41,6 +41,8 @@ test = [
   # it in, but the workflow depends on its flags, so it is pinned here rather
   # than left to whatever the harness happens to require.
   "pytest-cov==7.1.0",
+  # Ends a test that waits for something that never comes.
+  "pytest-timeout==2.4.0",
 ]
 typing = [
   # mypy reads the type hints of everything the tests import, Home Assistant
@@ -79,6 +81,9 @@ asyncio_default_fixture_loop_scope = "function"
 asyncio_mode = "auto"
 pythonpath = ["."]
 testpaths = ["tests"]
+# Far longer than any test takes: a hang would otherwise last until the job's own
+# limit, and name no test.
+timeout = 30
 
 # The workflow passes --cov and the report path, so a plain `uv run pytest`
 # stays fast and prints no table. What is measured is set here, so both agree:

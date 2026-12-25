@@ -1,11 +1,13 @@
 """One HTTP exchange with the TV, with every failure turned into our own errors."""
 
 import json
+import ssl
 from dataclasses import dataclass
 from http import HTTPStatus
 from typing import Any
 
 import aiohttp
+from aiohttp.abc import AbstractResolver
 from yarl import URL
 
 from .errors import TvCertificateError, TvConnectionError, TvRefusedError, TvResponseError, TvTimeoutError
@@ -43,6 +45,16 @@ class Answer:
         if not isinstance(value, dict):
             raise TvResponseError("The TV's answer is not a JSON object")
         return value
+
+
+def create_session(context: ssl.SSLContext, resolver: AbstractResolver | None = None) -> aiohttp.ClientSession:
+    """A session that closes every connection after one answer; the caller closes it.
+
+    A `Connection: close` header of ours would not do: aiohttp keeps a connection
+    for 15 seconds unless the server's answer says otherwise, and the Q70C's does
+    not (measured). Only the connector can be told.
+    """
+    return aiohttp.ClientSession(connector=aiohttp.TCPConnector(force_close=True, resolver=resolver, ssl=context))
 
 
 async def exchange(
