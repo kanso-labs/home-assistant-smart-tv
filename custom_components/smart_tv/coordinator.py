@@ -15,10 +15,17 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import CONF_FIRMWARE, DOMAIN
+from .const import CONF_FIRMWARE, CONF_PRESENTED, DOMAIN
 from .failures import failed, key_for, not_valid, translated_errors
 from .power import PowerController, TvPower
-from .samsung.errors import CommandError, SmartTvError, TvCertificateError, TvConnectionError, TvResponseError
+from .samsung.errors import (
+    CommandError,
+    SmartTvError,
+    TokenRejectedError,
+    TvCertificateError,
+    TvConnectionError,
+    TvResponseError,
+)
 from .samsung.ip_control import IpControlClient, Priority
 from .samsung.models import PowerState, TvStates
 from .samsung.rest import RestClient
@@ -162,10 +169,22 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
         if (doubted and self._ip_control.missed == 1) or unasked >= IP_CONTROL_CHECK:
             await self.power.async_ask()
         if (fault := self._ip_control.fault) is not None:
+            self._start_reauth(fault)
             raise _update_failed(key_for(fault))
         if self._refusals >= REFUSALS:
             raise _update_failed("refused")
         return self._current()
+
+    @callback
+    def _start_reauth(self, fault: TokenRejectedError | TvCertificateError) -> None:
+        """Ask the user to pair again, or to confirm the certificate.
+
+        Home Assistant does nothing if it is asking already, or if the user is
+        reconfiguring the entry. The entry stays loaded, so that the power state is
+        followed until then.
+        """
+        presented = {CONF_PRESENTED: fault.fingerprint.hex()} if isinstance(fault, TvCertificateError) else None
+        self.config_entry.async_start_reauth(self.hass, data=presented)
 
     async def _async_let_keys_pass(self) -> None:
         """Wait for a run of keys to end."""

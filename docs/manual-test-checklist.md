@@ -84,6 +84,20 @@ its expected result; tick it with the kind of evidence it rests on, as
 - [ ] "IP Control" is on. With IP Remote disabled in the TV's menu it is off
       within 20 s, or a little over a minute in standby.
 
+## Reauthentication and reconfiguration
+
+- [ ] **Pairs.** With Home Assistant removed from the TV's list of devices, the
+      integration asks to connect again within a minute, the media player is
+      unavailable and "IP Control" is off. Connecting again brings every entity
+      back under its old ID.
+- [ ] On a test instance, with a wrong fingerprint in the entry: the integration
+      asks about the certificate, with both on the screen. Continuing brings
+      everything back, and nothing appears on the TV.
+- [ ] Reconfigure, change the address: the same address is accepted, and the
+      address of another device is refused.
+- [ ] **Pairs.** Reconfigure, connect again: the question appears on the TV, and
+      "Allow" ends the flow. The TV's controls in Home Assistant work after it.
+
 ## Device
 
 - [ ] The device shows the model, the model ID, the firmware and the MAC address

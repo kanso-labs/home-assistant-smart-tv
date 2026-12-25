@@ -1,21 +1,26 @@
-"""The config flow for Smart TV: find the TV by its address, then pair with it."""
+"""The config flow for Smart TV: find the TV by its address, then pair with it.
+
+The same steps serve an entry that exists: when the TV no longer takes our token or
+presents another certificate, and when the user changes the address or pairs again.
+"""
 
 import asyncio
 import logging
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager, suppress
+from collections.abc import AsyncGenerator, Mapping
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext, suppress
 from typing import Any
 
 import probatio
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_ACCESS_TOKEN, CONF_HOST, CONF_MAC, CONF_MODEL, CONF_MODEL_ID, CONF_NAME
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 from yarl import URL
 
-from .const import CONF_FINGERPRINT, CONF_FIRMWARE, DOMAIN
+from .const import CONF_FINGERPRINT, CONF_FIRMWARE, CONF_PRESENTED, DOMAIN
 from .neighbors import async_integration_names, async_other_entries
+from .runtime import SmartTvRuntime
 from .samsung.errors import (
     CommandError,
     NoFreeTokenError,
@@ -46,6 +51,8 @@ USER_SCHEMA = probatio.Schema(
     }
 )
 
+ADDRESS_SCHEMA = probatio.Schema({probatio.Required(CONF_HOST): TextSelector()})
+
 
 def _ip_control_schema(*, collapsed: bool) -> probatio.Schema:
     """One optional field, out of the way unless it is what went wrong."""
@@ -68,11 +75,19 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
         """Start with nothing known."""
         self._host = ""
         self._name: str | None = None
+        # The entry that exists already, if this is about one.
+        self._entry: ConfigEntry | None = None
         self._device: DeviceInfo | None = None
+        self._device_id: str | None = None
+        self._mac: str | None = None
+        # The certificate that the token is sent to, and the one that the TV presented
+        # instead, which only the user can make the first.
         self._fingerprint = b""
+        self._presented = b""
+        # The token to try, or to store; None if the TV has to be asked for one.
         self._token: str | None = None
         self._pairing: asyncio.Task[str] | None = None
-        # What went wrong with the last attempt to pair, for the form to say.
+        # What went wrong with the last attempt, for the form to say.
         self._error: str | None = None
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -91,7 +106,8 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
         if not self._device.is_tizen:
             return self.async_abort(reason="not_supported")
 
-        await self.async_set_unique_id(self._device.device_id)
+        self._device_id, self._mac = self._device.device_id, self._device.mac
+        await self.async_set_unique_id(self._device_id)
         self._abort_if_unique_id_configured(updates={CONF_HOST: self._host})
         if self._device.power is PowerState.STANDBY:
             self._error = "tv_is_off"
@@ -104,12 +120,14 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
             typed = user_input[SECTION_TOKEN].get(CONF_ACCESS_TOKEN, "").strip()
             self._error = await (self._async_check_token(typed) if typed else self._async_prepare_pairing())
             if self._error == "another_tv":
-                return self.async_abort(reason=self._error)
+                return self._abort_for_another_tv()
+            if self._error == "certificate_changed":
+                return await self._async_show_certificate()
             if self._error is None:
                 return await (self.async_step_finish() if typed else self.async_step_pairing())
 
-        assert self._device is not None
-        others = async_other_entries(self.hass, host=self._host, mac=self._device.mac, device_id=self._device.device_id)
+        assert self._device_id is not None
+        others = async_other_entries(self.hass, host=self._host, mac=self._mac, device_id=self._device_id)
         return self.async_show_form(
             step_id="ip_control",
             data_schema=_ip_control_schema(collapsed=not typed),
@@ -148,9 +166,18 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_progress_done(next_step_id="ip_control")
 
     async def async_step_finish(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Create the entry, with what the TV says about itself."""
-        assert self._device is not None
+        """Create the entry, with what the TV says about itself, or update the one there is."""
         assert self._token is not None
+        if self._entry is not None:
+            return self.async_update_reload_and_abort(
+                self._entry,
+                data_updates={
+                    CONF_ACCESS_TOKEN: self._token,
+                    CONF_FINGERPRINT: self._fingerprint.hex(),
+                    CONF_HOST: self._host,
+                },
+            )
+        assert self._device is not None
         firmware = None
         async with self._client(self._token) as client:
             for attempt in range(ATTEMPTS):
@@ -175,9 +202,125 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
             },
         )
 
-    async def _async_read_device(self) -> DeviceInfo:
+    # For an entry that exists.
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        """Start here when the TV rejected the token, or presented another certificate."""
+        self._load(self._get_reauth_entry())
+        if (presented := entry_data.get(CONF_PRESENTED)) is not None:
+            self._presented = bytes.fromhex(presented)
+            return await self._async_show_certificate()
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Say that the TV rejected the token, before pairing again."""
+        self._token = None
+        if user_input is not None:
+            return await self.async_step_ip_control()
+        return self.async_show_form(
+            step_id="reauth_confirm", description_placeholders={"name": self._existing_entry.title}
+        )
+
+    async def async_step_certificate_changed(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Show both certificates, and go on with the new one if the user says so."""
+        if user_input is not None:
+            shown = self._presented
+            self._error = await self._async_look_again() or await self._async_read_certificate()
+            if self._error == "another_tv":
+                return self._abort_for_another_tv()
+            if self._error == "certificate_changed" and self._presented == shown:
+                self._fingerprint = shown
+                self._error = None
+            if self._error is None and self._token is None:
+                return await self.async_step_ip_control()
+            if self._error is None:
+                self._error = await self._async_try_token(self._token)
+            if self._error is None:
+                return await self.async_step_finish()
+            if self._error == "token_rejected":
+                self._error = None
+                return await self.async_step_reauth_confirm()
+        return self.async_show_form(
+            step_id="certificate_changed",
+            errors={"base": self._error} if self._error else None,
+            description_placeholders={
+                "name": self._existing_entry.title,
+                "new": _ends(self._presented),
+                "old": _ends(bytes.fromhex(self._existing_entry.data[CONF_FINGERPRINT])),
+            },
+        )
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask what to change."""
+        self._load(self._get_reconfigure_entry())
+        return self.async_show_menu(step_id="reconfigure", menu_options=["address", "pair_again"])
+
+    async def async_step_address(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Take a new address, if the same TV answers there."""
+        error = None
+        if user_input is not None:
+            host = _host_in(user_input[CONF_HOST])
+            try:
+                device = await self._async_read_device(host)
+            except TvResponseError:
+                error = "not_supported"
+            except SmartTvError, ValueError:
+                error = "cannot_connect"
+            else:
+                if device.device_id != self._device_id:
+                    return self._abort_for_another_tv()
+                self._host = host
+                return await self._async_finish_address()
+        return self.async_show_form(
+            step_id="address",
+            data_schema=self.add_suggested_values_to_schema(ADDRESS_SCHEMA, user_input or {CONF_HOST: self._host}),
+            errors={"base": error} if error else None,
+        )
+
+    async def _async_finish_address(self) -> ConfigFlowResult:
+        """Store the new address, unless the certificate or the token needs the user.
+
+        Whatever else IP Control says does not matter: the TV is ours.
+        """
+        error = await self._async_read_certificate()
+        if error == "certificate_changed":
+            return await self._async_show_certificate()
+        if error is None and await self._async_try_token(self._token) == "token_rejected":
+            return await self.async_step_reauth_confirm()
+        return await self.async_step_finish()
+
+    async def async_step_pair_again(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Replace the token, whether the TV still takes it or not."""
+        self._token = None
+        return await self.async_step_ip_control()
+
+    def _load(self, entry: ConfigEntry) -> None:
+        """Start from what an entry holds."""
+        self._entry = entry
+        self._device_id = entry.unique_id
+        self._fingerprint = bytes.fromhex(entry.data[CONF_FINGERPRINT])
+        self._host = entry.data[CONF_HOST]
+        self._mac = entry.data.get(CONF_MAC)
+        self._token = entry.data[CONF_ACCESS_TOKEN]
+
+    @property
+    def _existing_entry(self) -> ConfigEntry:
+        assert self._entry is not None
+        return self._entry
+
+    async def _async_show_certificate(self) -> ConfigFlowResult:
+        """Ask about the certificate that the TV has just presented."""
+        self._error = None
+        return await self.async_step_certificate_changed()
+
+    def _abort_for_another_tv(self) -> ConfigFlowResult:
+        return self.async_abort(reason="another_tv" if self._entry is None else "unique_id_mismatch")
+
+    # What the steps have in common.
+
+    async def _async_read_device(self, host: str | None = None) -> DeviceInfo:
         """Read who is at the address, more than once if need be."""
-        client = RestClient(async_get_clientsession(self.hass), self._host)
+        client = RestClient(async_get_clientsession(self.hass), host or self._host)
         for _ in range(ATTEMPTS - 1):
             try:
                 return await client.read_device()
@@ -195,36 +338,47 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
         return await self._async_read_certificate()
 
     async def _async_look_again(self) -> str | None:
-        """See that the TV of the first step is still the one at the address.
+        """See that the TV of the first step, or of the entry, is still the one at the address.
 
         The form may have been open for long. Another TV would show the prompt, or
         be sent the token, since its certificate is only learned after this.
         """
-        assert self._device is not None
         try:
             device = await self._async_read_device()
         except SmartTvError:
             return "connection_lost"
-        if device.device_id != self._device.device_id:
+        if device.device_id != self._device_id:
             return "another_tv"
         self._device = device
         return None
 
     async def _async_read_certificate(self) -> str | None:
-        """Learn the certificate that the token will be bound to; otherwise, what is wrong."""
+        """Learn the certificate that the token will be bound to; otherwise, what is wrong.
+
+        An entry has one already, and another takes its place only after the user has
+        seen it: the token may be on its way to somebody else.
+        """
         try:
-            async with create_ip_control_session(self.hass) as session:
-                self._fingerprint = await read_fingerprint(session, self._host)
+            async with self._line(), create_ip_control_session(self.hass) as session:
+                self._presented = await read_fingerprint(session, self._host)
         except TvRefusedError:
             return "ip_remote_disabled"
         except SmartTvError:
             return "connection_lost"
-        return None
+        if self._entry is None:
+            self._fingerprint = self._presented
+        return None if self._presented == self._fingerprint else "certificate_changed"
 
     async def _async_check_token(self, token: str) -> str | None:
-        """Try a token with one read, which shows no prompt; otherwise, what is wrong."""
+        """Try a token that was typed in; otherwise, what is wrong."""
         if (error := await self._async_look_again() or await self._async_read_certificate()) is not None:
             return error
+        if (error := await self._async_try_token(token)) is None:
+            self._token = token
+        return error
+
+    async def _async_try_token(self, token: str | None) -> str | None:
+        """Try a token with one read, which shows no prompt; otherwise, what is wrong."""
         try:
             async with self._client(token) as client:
                 await client.read_power()
@@ -234,7 +388,6 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
             return "tv_refused"
         except SmartTvError:
             return "connection_lost"
-        self._token = token
         return None
 
     async def _async_pair(self) -> str:
@@ -245,12 +398,22 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
     @asynccontextmanager
     async def _client(self, token: str | None) -> AsyncGenerator[IpControlClient]:
         """Talk to the TV for as long as the block lasts."""
-        async with create_ip_control_session(self.hass) as session:
+        async with self._line(), create_ip_control_session(self.hass) as session:
             client = IpControlClient(session, self._host, fingerprint=self._fingerprint, token=token)
             try:
                 yield client
             finally:
                 await client.close()
+
+    def _line(self) -> AbstractAsyncContextManager[None]:
+        """Keep the entry's own requests waiting: the TV may take one connection at a time."""
+        runtime: SmartTvRuntime | None = getattr(self._entry, "runtime_data", None)
+        return nullcontext() if runtime is None else runtime.ip_control.line
+
+
+def _ends(fingerprint: bytes) -> str:
+    """The start and the end of a fingerprint, which is enough to compare two."""
+    return f"{fingerprint[:4].hex(':')} … {fingerprint[-4:].hex(':')}".upper()
 
 
 def _host_in(text: str) -> str:

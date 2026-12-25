@@ -362,6 +362,25 @@ async def test_useless_answer_ends_the_pause(tv: FakeTv, clock: Clock, client: I
     assert (await clock.run(client.read_states(Priority.BACKGROUND))).volume == 10
 
 
+async def test_somebody_else_has_the_line(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
+    """Requests wait until it is free, and one that was given up meanwhile is not sent."""
+    async with client.line:
+        reading = asyncio.ensure_future(client.read_power())
+        await clock.advance(30)
+        assert tv.calls == []
+        reading.cancel()
+        await clock.settle()
+    await clock.settle()
+    assert tv.calls == []
+    async with client.line:
+        reading = asyncio.ensure_future(client.read_power())
+        pressing = asyncio.ensure_future(client.send_key("enter"))
+        await clock.advance(30)
+    assert await clock.run(reading) is PowerState.ON
+    await clock.run(pressing)
+    assert [method for method, _ in tv.calls] == ["powerControl", "remoteKeyControl"]
+
+
 async def test_answers_after_two_in_a_row(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
     """Only two lost requests in a row mean that nobody answers, and any answer counts."""
     assert client.answers is None
