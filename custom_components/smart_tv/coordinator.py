@@ -10,6 +10,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -18,7 +19,7 @@ from .failures import failed, key_for, not_valid, translated_errors
 from .power import PowerController, TvPower
 from .samsung.errors import CommandError, SmartTvError, TvCertificateError, TvConnectionError, TvResponseError
 from .samsung.ip_control import IpControlClient, Priority
-from .samsung.models import TvStates
+from .samsung.models import PowerState, TvStates
 from .samsung.rest import RestClient
 
 _LOGGER = logging.getLogger(__name__)
@@ -48,6 +49,9 @@ SELECTIONS = 3
 # Keys go first: the poll waits until this long after the last one, so that a run of
 # them does not queue behind its reads, but for no longer than one interval in all.
 AFTER_KEYS = 2.0
+
+# The errors after which nobody knows whether the TV did what was asked.
+LOST = ("no_answer", "no_connection")
 
 # What a command can change.
 COMMANDED = ("volume", "muted", "input_source")
@@ -82,6 +86,15 @@ class _Pending:
     superseded: bool = False
 
 
+@dataclass(eq=False, slots=True)
+class _Selection:
+    """An input that an action chose."""
+
+    source: str
+    # Whether the TV has reported it since.
+    arrived: bool = False
+
+
 class TvStateCoordinator(DataUpdateCoordinator[TvState]):
     """Reads one TV, and sends it commands."""
 
@@ -109,11 +122,13 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
         self._pending: dict[str, _Pending] = {}
         self._confirmation: asyncio.Task[None] | None = None
         self._keys_until = 0.0
-        # Which selection of an input was the last.
-        self._selection = object()
+        # The last input that an action chose.
+        self._selection: _Selection | None = None
+        self._closed = False
 
     async def async_close(self) -> None:
         """Stop what is under way."""
+        self._closed = True
         await self.power.async_close()
         if self._confirmation is not None:
             self._confirmation.cancel()
@@ -195,6 +210,8 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
         self._refusals = 0
         self._states = states
         self._states_at = self.hass.loop.time()
+        if self._selection is not None and states.input_source == self._selection.source:
+            self._selection.arrived = True
         for name in COMMANDED:
             pending = self._pending.get(name)
             if pending is not None and (pending.superseded or getattr(states, name) == pending.value):
@@ -277,44 +294,60 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
 
     async def async_select_input(self, source: str) -> None:
         """Change to an input, by the TV's name for it. A TV that is off is turned on first."""
-        if self.power.state in (TvPower.ON, TvPower.TURNING_ON, TvPower.TURNING_OFF):
-            await self._async_send_input(source)
+        selection = _Selection(source)
+        if self.power.state in (TvPower.ON, TvPower.TURNING_ON):
+            await self._async_send_input(selection)
             return
         await self.async_turn_on()
+        await self._async_settle_input(selection)
+
+    async def _async_settle_input(self, selection: _Selection) -> None:
+        """Select an input on a TV that has just come on, until the TV reports it.
+
+        It is sent again only to a TV that says it is on and that still has the input
+        from before. Whatever else it reports, somebody chose.
+        """
         before = self._reported_input()
-        ours = await self._async_send_input(source)
+        await self._async_send_input(selection, may_be_lost=True)
         clock = self.hass.loop.time
         settled = clock() + SETTLING
         selections = 1
         while clock() < settled:
             await asyncio.sleep(SETTLING_STEP)
-            if await self.power.async_says_off():
+            if self._closed:
+                raise failed("interrupted")
+            power = await self.power.async_ask()
+            if power is PowerState.STANDBY:
                 raise not_valid("tv_is_off")
+            earlier = self._states_at
             with suppress(TvResponseError):
                 await self._async_read_states()
-            if self._selection is not ours:
-                # Another action has chosen since.
+            if self._selection is not selection or selection.arrived:
+                # Another action has chosen since, or it is done.
                 return
-            reported = self._reported_input()
-            if reported == source:
-                return
-            if reported != before:
-                # Neither ours nor the one from before: somebody chose it, and it stays.
+            if self._states_at == earlier:
+                # No new report, so nothing is known.
+                continue
+            before = before or self._reported_input()
+            if self._reported_input() != before:
                 break
-            if selections < SELECTIONS:
+            if power is PowerState.ON and selections < SELECTIONS:
                 selections += 1
-                ours = await self._async_send_input(source)
+                await self._async_send_input(selection, may_be_lost=True)
         # What the TV reports counts from here on.
         self._pending.pop("input_source", None)
         self._publish()
         raise failed("input_not_selected")
 
-    async def _async_send_input(self, source: str) -> object:
-        """Select an input, and return what tells this selection from a later one."""
-        self.power.check_ready()
-        self._selection = ours = object()
-        await self._async_send(lambda: self._ip_control.select_input(source), input_source=source)
-        return ours
+    async def _async_send_input(self, selection: _Selection, *, may_be_lost: bool = False) -> None:
+        """Send an input. A refusal is always an error: nothing may be connected there."""
+        self._selection = selection
+        source = selection.source
+        try:
+            await self._async_send(lambda: self._ip_control.select_input(source), input_source=source)
+        except HomeAssistantError as err:
+            if not may_be_lost or err.translation_key not in LOST:
+                raise
 
     def _reported_input(self) -> str | None:
         """The input that the TV itself last reported."""
