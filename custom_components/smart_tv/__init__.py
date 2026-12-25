@@ -1,8 +1,11 @@
 """The Smart TV integration: a Samsung TV on the local network, with no cloud."""
 
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
 from .runtime import SmartTvConfigEntry, create_runtime
+
+PLATFORMS = [Platform.MEDIA_PLAYER]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SmartTvConfigEntry) -> bool:
@@ -16,9 +19,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartTvConfigEntry) -> b
     entry.async_on_unload(runtime.async_close)
     await runtime.coordinator.async_config_entry_first_refresh()
     entry.runtime_data = runtime
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: SmartTvConfigEntry) -> bool:
     """Unload a TV's config entry. What it holds is closed by its unload callback."""
-    return True
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

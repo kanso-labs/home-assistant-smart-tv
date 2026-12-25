@@ -11,7 +11,7 @@ from collections.abc import Callable, Coroutine
 from enum import Enum
 from typing import Any
 
-from .failures import failed, not_now
+from .failures import failed, not_valid
 from .samsung.errors import SmartTvError, TvConnectionError, TvResponseError
 from .samsung.ip_control import POWER_ON_WINDOW, PROBE_TIMEOUT, IpControlClient, PowerOnAnswer, Priority
 from .samsung.models import PowerState, TvStates
@@ -101,9 +101,9 @@ class PowerController:
     def check_ready(self) -> None:
         """Raise unless the TV can take a command now."""
         if self._state is TvPower.TURNING_ON:
-            raise not_now("tv_is_starting")
+            raise not_valid("tv_is_starting")
         if self._state is not TvPower.ON:
-            raise not_now("tv_is_off")
+            raise not_valid("tv_is_off")
 
     async def async_close(self) -> None:
         """Stop what is under way."""
@@ -205,7 +205,7 @@ class PowerController:
     async def async_turn_off(self) -> None:
         """Turn the TV off, and wait until it is."""
         if self._state is TvPower.TURNING_ON:
-            raise not_now("tv_is_starting")
+            raise not_valid("tv_is_starting")
         if self._state is TvPower.TURNING_OFF and self._task is not None:
             await self._async_wait(self._task)
             return

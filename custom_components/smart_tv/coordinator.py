@@ -10,12 +10,13 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import DOMAIN
-from .failures import key_for, translated_errors
+from .const import CONF_FIRMWARE, DOMAIN
+from .failures import failed, key_for, translated_errors
 from .power import PowerController, TvPower
-from .samsung.errors import CommandError, TvCertificateError, TvConnectionError, TvResponseError
+from .samsung.errors import CommandError, SmartTvError, TvCertificateError, TvConnectionError, TvResponseError
 from .samsung.ip_control import IpControlClient, Priority
 from .samsung.models import TvStates
 from .samsung.rest import RestClient
@@ -35,6 +36,14 @@ IP_CONTROL_CHECK = 60.0
 # it does not report the new value yet. After the last wait, what it reports counts.
 CONFIRMATIONS = (1.0, 2.0)
 PENDING = 5.0
+
+# A TV that was just turned on opens a screen of its own choice, and can drop an
+# input that was selected, or change it again. So it is watched for this long, and
+# told at most this many times. (A hypothesis for the Q70C: only the screens that it
+# opens by itself were measured, V19 in docs/protocol.md.)
+SETTLING = 10.0
+SETTLING_STEP = 2.0
+SELECTIONS = 3
 
 # What a command can change.
 COMMANDED = ("volume", "muted", "input_source")
@@ -89,6 +98,8 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
         self._states: TvStates | None = None
         self._states_at: float | None = None
         self._refusals = 0
+        # The firmware is read once each time the TV is found on.
+        self._firmware_due = True
         self._pending: dict[str, _Pending] = {}
         self._confirmation: asyncio.Task[None] | None = None
 
@@ -111,6 +122,7 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
                 await self._async_read_states()
             except TvResponseError as err:
                 raise _update_failed("strange_answer") from err
+            await self._async_read_firmware()
         elif (
             self.power.state is TvPower.STANDBY
             and self.hass.loop.time() - self._ip_control.asked_at >= IP_CONTROL_CHECK
@@ -134,6 +146,24 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
         else:
             self._keep(states)
 
+    async def _async_read_firmware(self) -> None:
+        """Keep the firmware version of the device up to date."""
+        if not self._firmware_due:
+            return
+        self._firmware_due = False
+        try:
+            firmware = (await self._ip_control.read_device_information(Priority.BACKGROUND)).firmware
+        except SmartTvError:
+            return
+        if firmware is None or firmware == self.config_entry.data.get(CONF_FIRMWARE):
+            return
+        self.hass.config_entries.async_update_entry(
+            self.config_entry, data={**self.config_entry.data, CONF_FIRMWARE: firmware}
+        )
+        devices = dr.async_get(self.hass)
+        for device in dr.async_entries_for_config_entry(devices, self.config_entry.entry_id):
+            devices.async_update_device(device.id, sw_version=firmware)
+
     def _keep(self, states: TvStates) -> None:
         self._refusals = 0
         self._states = states
@@ -149,6 +179,7 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
             self._states = None
             self._states_at = None
             self._refusals = 0
+            self._firmware_due = True
             self._pending.clear()
         now = self.hass.loop.time()
         self._pending = {name: pending for name, pending in self._pending.items() if now < pending.until}
@@ -214,8 +245,32 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
         await self._async_send(lambda: self._ip_control.set_mute(muted=muted), muted=muted)
 
     async def async_select_input(self, source: str) -> None:
-        """Change to an input, by the TV's name for it."""
+        """Change to an input, by the TV's name for it. A TV that is off is turned on first."""
+        if self.power.state in (TvPower.ON, TvPower.TURNING_ON, TvPower.TURNING_OFF):
+            await self._async_send_input(source)
+            return
+        await self.async_turn_on()
+        await self._async_send_input(source)
+        clock = self.hass.loop.time
+        settled = clock() + SETTLING
+        selections = 1
+        while clock() < settled:
+            await asyncio.sleep(SETTLING_STEP)
+            self.power.check_ready()
+            with suppress(TvResponseError):
+                await self._async_read_states()
+            if self._reported_input() != source and selections < SELECTIONS:
+                selections += 1
+                await self._async_send_input(source)
+        if self._reported_input() != source:
+            raise failed("input_not_selected")
+
+    async def _async_send_input(self, source: str) -> None:
         await self._async_send(lambda: self._ip_control.select_input(source), input_source=source)
+
+    def _reported_input(self) -> str | None:
+        """The input that the TV itself last reported."""
+        return self._states.input_source if self._states is not None else None
 
     async def _async_send(self, send: Callable[[], Awaitable[None]], **expected: Any) -> None:
         """Send a command, show at once what it should do, and see later if it did."""

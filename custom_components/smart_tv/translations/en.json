@@ -53,6 +53,9 @@
     "certificate_changed": {
       "message": "The TV presents another certificate than the one it was set up with, so nothing was sent to it."
     },
+    "input_not_selected": {
+      "message": "The TV did not change to this input."
+    },
     "no_answer": {
       "message": "The TV did not answer. What was asked of it may or may not have happened."
     },
@@ -88,6 +91,9 @@
     },
     "tv_is_starting": {
       "message": "The TV is still starting."
+    },
+    "unknown_source": {
+      "message": "This TV has no source called \"{source}\". It has: {sources}."
     },
     "value_not_accepted": {
       "message": "The TV does not accept this value."

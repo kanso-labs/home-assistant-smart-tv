@@ -53,6 +53,9 @@
     "certificate_changed": {
       "message": "A TV apresenta um certificado diferente do que tinha quando foi configurada, então nada foi enviado a ela."
     },
+    "input_not_selected": {
+      "message": "A TV não mudou para esta entrada."
+    },
     "no_answer": {
       "message": "A TV não respondeu. O que foi pedido pode ter acontecido ou não."
     },
@@ -88,6 +91,9 @@
     },
     "tv_is_starting": {
       "message": "A TV ainda está ligando."
+    },
+    "unknown_source": {
+      "message": "Esta TV não tem uma fonte chamada \"{source}\". Ela tem: {sources}."
     },
     "value_not_accepted": {
       "message": "A TV não aceita este valor."

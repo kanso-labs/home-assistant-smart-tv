@@ -17,14 +17,14 @@ from .samsung.errors import (
 )
 
 
-def failed(key: str) -> HomeAssistantError:
+def failed(key: str, **words: str) -> HomeAssistantError:
     """The error for something that the TV did not do."""
-    return HomeAssistantError(translation_domain=DOMAIN, translation_key=key)
+    return HomeAssistantError(translation_domain=DOMAIN, translation_key=key, translation_placeholders=words)
 
 
-def not_now(key: str) -> ServiceValidationError:
-    """The error for something that makes no sense in the TV's present state."""
-    return ServiceValidationError(translation_domain=DOMAIN, translation_key=key)
+def not_valid(key: str, **words: str) -> ServiceValidationError:
+    """The error for something that this TV cannot do, or not in its present state."""
+    return ServiceValidationError(translation_domain=DOMAIN, translation_key=key, translation_placeholders=words)
 
 
 def key_for(error: SmartTvError) -> str:
