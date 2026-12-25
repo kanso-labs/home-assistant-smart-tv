@@ -37,7 +37,7 @@ class Answer:
         """The body as a JSON object, which is all a TV ever answers with."""
         try:
             value = json.loads(self.body)
-        except ValueError, RecursionError:
+        except ValueError:
             # Without a cause: the JSON error quotes what the TV sent.
             raise TvResponseError("The TV's answer is not JSON") from None
         if not isinstance(value, dict):
