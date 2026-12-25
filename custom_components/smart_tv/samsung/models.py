@@ -96,6 +96,79 @@ class ApplicationStatus:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class TvStates:
+    """What `getTVStates` answers in one read."""
+
+    volume: int | None
+    muted: bool | None
+    # The last input chosen. It stays while an app or the home screen covers it.
+    input_source: str | None
+    picture_mode: str | None
+    picture_size: str | None
+    sound_mode: str | None
+    sound_output: str | None
+    raw: Mapping[str, Any] = field(compare=False, repr=False)
+
+    @classmethod
+    def from_result(cls, result: Mapping[str, Any]) -> Self:
+        """Read the result of `getTVStates`."""
+        return cls(
+            volume=_level(result.get("volume")),
+            muted=_choice(result.get("mute"), {"muteOn": True, "muteOff": False}),
+            input_source=_text(result.get("inputSource")),
+            picture_mode=_text(result.get("pictureMode")),
+            picture_size=_text(result.get("pictureSize")),
+            sound_mode=_text(result.get("soundMode")),
+            sound_output=_text(result.get("speakerSelect")),
+            raw=result,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceInformation:
+    """What `getDeviceInformation` answers."""
+
+    model_id: str | None
+    firmware: str | None
+    serial_number: str | None = field(repr=False)
+    raw: Mapping[str, Any] = field(compare=False, repr=False)
+
+    @classmethod
+    def from_result(cls, result: Mapping[str, Any]) -> Self:
+        """Read the result of `getDeviceInformation`."""
+        return cls(
+            model_id=_text(result.get("modelID")),
+            firmware=_text(result.get("FWVersion")),
+            serial_number=_text(result.get("serialNumber")),
+            raw=result,
+        )
+
+
+def power_from_result(result: Mapping[str, Any]) -> PowerState:
+    """Read the result of `powerControl`."""
+    power = _choice(result.get("power"), {"powerOn": PowerState.ON, "powerOff": PowerState.STANDBY})
+    if power is None:
+        raise TvResponseError("The TV reported a power state that is not known")
+    return power
+
+
+def _choice[T](value: object, choices: Mapping[str, T]) -> T | None:
+    """One of a few known words."""
+    return choices.get(value) if isinstance(value, str) else None
+
+
+def _level(value: object) -> int | None:
+    """A volume from 0 to 100, as a number or as text."""
+    if isinstance(value, bool) or not isinstance(value, int | str):
+        return None
+    try:
+        level = int(value)
+    except ValueError:
+        return None
+    return level if 0 <= level <= 100 else None
+
+
 def _text(value: object) -> str | None:
     """A text with something in it."""
     return value.strip() or None if isinstance(value, str) else None
@@ -111,7 +184,7 @@ def _flag(value: object) -> bool | None:
     """A yes or no, which REST writes as text in some places."""
     if isinstance(value, bool):
         return value
-    return {"true": True, "false": False}.get(value) if isinstance(value, str) else None
+    return _choice(value, {"true": True, "false": False})
 
 
 def _mac(value: object) -> str | None:

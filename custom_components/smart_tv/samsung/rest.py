@@ -5,7 +5,6 @@ from http import HTTPStatus
 import aiohttp
 from yarl import URL
 
-from .errors import TvResponseError
 from .models import ApplicationStatus, DeviceInfo
 from .transport import Answer, exchange
 
@@ -26,7 +25,7 @@ class RestClient:
     async def read_device(self) -> DeviceInfo:
         """Read the TV's description of itself, its power state included."""
         answer = await self._request("GET", self._root)
-        _check(answer)
+        answer.check_status()
         return DeviceInfo.from_answer(answer.json_object())
 
     # The three below are written from the protocol facts in issue #28 (section
@@ -37,7 +36,7 @@ class RestClient:
         answer = await self._request("GET", self._application(app_id))
         if answer.status == HTTPStatus.NOT_FOUND:
             return None
-        _check(answer)
+        answer.check_status()
         return ApplicationStatus.from_answer(answer.json_object())
 
     async def launch_application(self, app_id: str) -> None:
@@ -46,20 +45,14 @@ class RestClient:
         Some models accept this and do nothing, so whoever calls it reads the
         status afterwards.
         """
-        _check(await self._request("POST", self._application(app_id)))
+        (await self._request("POST", self._application(app_id))).check_status()
 
     async def close_application(self, app_id: str) -> None:
         """Ask for an application to close."""
-        _check(await self._request("DELETE", self._application(app_id)))
+        (await self._request("DELETE", self._application(app_id))).check_status()
 
     def _application(self, app_id: str) -> URL:
         return self._root / "applications" / app_id
 
     async def _request(self, method: str, url: URL) -> Answer:
         return await exchange(self._session, method, url, timeout=TIMEOUT)
-
-
-def _check(answer: Answer) -> None:
-    """Refuse an answer that HTTP itself calls a failure."""
-    if not HTTPStatus.OK <= answer.status < HTTPStatus.MULTIPLE_CHOICES:
-        raise TvResponseError(f"The TV answered with HTTP status {answer.status}")
