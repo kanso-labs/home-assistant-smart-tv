@@ -1,0 +1,17 @@
+{
+  "captured": "2026-12-24T00:59:12+00:00",
+  "error": null,
+  "firmware": "T-PTMLCUABC-0090-2220.4",
+  "method": "getVideoStates",
+  "params": {
+    "AccessToken": "REDACTED-TOKEN"
+  },
+  "result": {
+    "brightness": 0,
+    "color": 25,
+    "contrast": 45,
+    "sharpness": 0,
+    "tint": 0
+  },
+  "state": "home"
+}
