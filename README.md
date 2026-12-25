@@ -8,3 +8,10 @@ the domain `smart_tv`.
 This is a work in progress. A TV can be added and paired with, and is a media
 player: power, volume, mute and inputs. The work is tracked on the
 [Kanso Labs project](https://github.com/orgs/kanso-labs/projects/12).
+
+## Known limitations
+
+- A TV turned on with its own remote is shown as off while one of its two
+  interfaces, REST or IP Control, does not answer, for example with IP Remote
+  turned off in the TV's menu
+  ([#118](https://github.com/kanso-labs/home-assistant-smart-tv/issues/118)).

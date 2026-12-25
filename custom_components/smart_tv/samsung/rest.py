@@ -22,9 +22,12 @@ class RestClient:
         self._session = session
         self._root = URL.build(scheme="http", host=host, port=port, path="/api/v2/")
 
-    async def read_device(self) -> DeviceInfo:
+    async def read_device(
+        self,
+        timeout: float = TIMEOUT,  # noqa: ASYNC109 (one request's own limit)
+    ) -> DeviceInfo:
         """Read the TV's description of itself, its power state included."""
-        answer = await self._request("GET", self._root)
+        answer = await exchange(self._session, "GET", self._root, timeout=timeout)
         answer.check_status()
         return DeviceInfo.from_answer(answer.json_object())
 
