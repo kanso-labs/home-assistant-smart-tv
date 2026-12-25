@@ -258,7 +258,16 @@ class PowerController:
         if self._task is not None:
             return
         rest = await self._async_ask_who()
-        if (await self._async_ask_ip_control(Priority.USER) or rest) is PowerState.ON:
+        ip_control = await self._async_ask_ip_control(Priority.USER)
+        if ip_control is None and rest is PowerState.ON and self._state is not TvPower.ON:
+            # Somebody turned it on. A read got lost, and IP Control has the last word.
+            ip_control = await self._async_ask_ip_control(Priority.USER)
+        if ip_control is PowerState.ON and self._task is None and self._state is not TvPower.ON:
+            # The commands after this one must not wait for the poll to find out.
+            self._missed = 0
+            self._set(TvPower.ON)
+            self._changed(await self._async_first_states())
+        if (ip_control or rest) is PowerState.ON:
             return
         if self._task is None:
             await self._async_run(self._async_turn_on, "power on")
