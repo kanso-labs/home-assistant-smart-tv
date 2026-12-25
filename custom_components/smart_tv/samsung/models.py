@@ -55,12 +55,12 @@ class DeviceInfo:
         device = answer.get("device")
         if not isinstance(device, dict):
             raise TvResponseError("The answer describes no device")
-        device_id = _text(device.get("duid")) or _text(device.get("id")) or _text(answer.get("id"))
+        device_id = _uuid(device.get("duid")) or _uuid(device.get("id")) or _uuid(answer.get("id"))
         if device_id is None:
             raise TvResponseError("The answer has no device ID")
         reported = device.get("PowerState")
         return cls(
-            device_id=device_id.lower().removeprefix("uuid:"),
+            device_id=device_id,
             name=_text(device.get("name")) or _text(answer.get("name")),
             model_name=_text(device.get("modelName")),
             model=_text(device.get("model")),
@@ -99,6 +99,12 @@ class ApplicationStatus:
 def _text(value: object) -> str | None:
     """A text with something in it."""
     return value.strip() or None if isinstance(value, str) else None
+
+
+def _uuid(value: object) -> str | None:
+    """The TV's UUID, in lower case and without the prefix it is written with."""
+    text = _text(value)
+    return text.lower().removeprefix("uuid:").strip() or None if text else None
 
 
 def _flag(value: object) -> bool | None:

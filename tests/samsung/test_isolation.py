@@ -1,5 +1,6 @@
 """The wire-level package stands on its own."""
 
+import ast
 import subprocess
 import sys
 from pathlib import Path
@@ -19,7 +20,26 @@ for module in pkgutil.walk_packages(samsung.__path__, "samsung."):
 """
 
 
-def test_nothing_imports_home_assistant() -> None:
+def imported(module: Path) -> set[str]:
+    """What a module imports, at its top or inside a function; `..` for what lies outside."""
+    names = set()
+    for node in ast.walk(ast.parse(module.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names |= {alias.name.partition(".")[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            names.add(".." if node.level > 1 else "." if node.level else str(node.module).partition(".")[0])
+    return names
+
+
+def test_nothing_mentions_home_assistant() -> None:
+    """No import anywhere names Home Assistant, or the integration around the package."""
+    modules = list((INTEGRATION / "samsung").rglob("*.py"))
+    assert modules
+    for module in modules:
+        assert not imported(module) & {"homeassistant", "custom_components", ".."}, module.name
+
+
+def test_package_loads_without_home_assistant() -> None:
     """Every module loads where Home Assistant cannot be imported."""
     result = subprocess.run(
         [sys.executable, "-c", SCRIPT, str(INTEGRATION)], capture_output=True, check=False, text=True
