@@ -626,6 +626,18 @@ async def test_window_can_end_early(tv: FakeTv, clock: Clock, client: IpControlC
         await clock.run(client.read_power(Priority.BACKGROUND))
 
 
+async def test_window_outlives_a_refused_repeat(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
+    """A second `powerOn` that the TV refuses for good does not undo the first."""
+    await clock.run(client.power_on())
+    tv.script["powerControl"] = [{"code": -32000}]
+    with pytest.raises(CommandRefusedError):
+        await clock.run(client.power_on())
+    await clock.advance(89 - clock.elapsed)
+    assert is_starting(client)
+    await clock.advance(2)
+    assert not is_starting(client)
+
+
 async def test_window_does_not_start_with_another_certificate(
     tv: FakeTv, clock: Clock, client: IpControlClient
 ) -> None:

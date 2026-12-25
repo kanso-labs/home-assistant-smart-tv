@@ -64,9 +64,11 @@ def entry() -> MockConfigEntry:
 
 @pytest.fixture
 async def watched(
-    hass: HomeAssistant, clock: Clock, network: FakeTv, entry: MockConfigEntry
+    hass: HomeAssistant, clock: Clock, network: FakeTv, entry: MockConfigEntry, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncGenerator[Watched]:
     """The TV, set up, with somebody watching: a poll only runs while there is a listener."""
+    # Home Assistant puts each coordinator's polls a random part of a second later.
+    monkeypatch.setattr("homeassistant.helpers.update_coordinator.randint", lambda *_: 50000)
     tv = Watched(hass, clock, network, entry)
     yield tv
     if entry.state is ConfigEntryState.LOADED:

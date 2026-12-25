@@ -83,6 +83,9 @@ class PowerController:
         # automation that asked for it is stopped.
         self._task: asyncio.Task[None] | None = None
         self._runs = 0
+        self._closed = False
+        # Whether REST answers, but not about the power: some models leave it out.
+        self._rest_leaves_it_out = False
         # Why whoever answers at the address is not our TV, as a translation key.
         self.stranger: str | None = None
 
@@ -106,7 +109,8 @@ class PowerController:
             raise not_now("tv_is_off")
 
     async def async_close(self) -> None:
-        """Stop what is under way."""
+        """Stop what is under way, and start nothing any more."""
+        self._closed = True
         if self._task is not None:
             self._task.cancel()
             await asyncio.wait([self._task])
@@ -152,13 +156,20 @@ class PowerController:
         return reading
 
     async def _async_look_twice(self) -> PowerState | None:
-        """Ask both at once: on if every answer says so, off if none does."""
-        answers = await asyncio.gather(self._async_ask_rest(), self._async_ask_ip_control(Priority.BACKGROUND))
-        said = {answer for answer in answers if answer is not None}
-        return said.pop() if len(said) == 1 else None
+        """Ask both at once: on only if both say so, off if one does and none says on.
+
+        REST does not count on a model where it leaves the power state out.
+        """
+        rest, ip_control = await asyncio.gather(self._async_ask_rest(), self._async_ask_ip_control(Priority.BACKGROUND))
+        if self._rest_leaves_it_out:
+            return ip_control
+        if rest is ip_control:
+            return rest
+        return None if PowerState.ON in (rest, ip_control) else PowerState.STANDBY
 
     async def _async_ask_rest(self) -> PowerState | None:
         """What REST says; None if it does not answer, or not about this."""
+        self._rest_leaves_it_out = False
         try:
             device = await self._rest.read_device()
         except TvResponseError:
@@ -166,11 +177,14 @@ class PowerController:
                 self.stranger = "not_recognized"
             return None
         except SmartTvError:
+            # Nobody there, so no stranger either.
+            self.stranger = None
             return None
         if self._device_id is not None and device.device_id != self._device_id:
             self.stranger = "another_tv"
             return None
         self.stranger = None
+        self._rest_leaves_it_out = device.power is None
         return device.power
 
     async def _async_ask_ip_control(self, priority: Priority) -> PowerState | None:
@@ -197,10 +211,10 @@ class PowerController:
         """
         if self._state is TvPower.TURNING_OFF and self._task is not None:
             await asyncio.wait([self._task])
-        if self._state is TvPower.ON and await self._async_ask_ip_control(Priority.USER) is PowerState.ON:
+        if self._state is TvPower.ON and await self._async_ask_either() is PowerState.ON:
             return
         if self._task is None:
-            await self._async_run(self._async_turn_on(), "power on")
+            await self._async_run(self._async_turn_on, "power on")
 
     async def async_turn_off(self) -> None:
         """Turn the TV off, and wait until it is."""
@@ -212,12 +226,18 @@ class PowerController:
         if self._state is not TvPower.ON and await self._async_ask_ip_control(Priority.USER) is not PowerState.ON:
             return
         if self._task is None:
-            await self._async_run(self._async_turn_off(), "power off")
+            await self._async_run(self._async_turn_off, "power off")
 
-    async def _async_run(self, work: Coroutine[Any, Any, None], name: str) -> None:
+    async def _async_ask_either(self) -> PowerState | None:
+        """What IP Control says, or REST if IP Control does not answer."""
+        return await self._async_ask_ip_control(Priority.USER) or await self._async_ask_rest()
+
+    async def _async_run(self, work: Callable[[], Coroutine[Any, Any, None]], name: str) -> None:
         """Run a command to its end, whatever becomes of whoever asked for it."""
+        if self._closed:
+            raise failed("interrupted")
         self._runs += 1
-        self._task = task = self._spawn(work, f"smart_tv {name}")
+        self._task = task = self._spawn(work(), f"smart_tv {name}")
         task.add_done_callback(self._ended)
         await self._async_wait(task)
 
@@ -234,7 +254,7 @@ class PowerController:
     async def _async_wait(self, task: asyncio.Task[None]) -> None:
         await asyncio.wait([task])
         if task.cancelled():
-            raise TvConnectionError("The conversation with the TV was closed", sent=False)
+            raise failed("interrupted")
         task.result()
 
     async def _async_turn_on(self) -> None:
@@ -242,7 +262,8 @@ class PowerController:
         clock = asyncio.get_running_loop().time
         before = self._state
         started = clock()
-        self._reads_on = False
+        # A TV that was shown as on stays so until it says otherwise.
+        self._reads_on = before is TvPower.ON
         self._set(TvPower.TURNING_ON, tell=True)
         try:
             answer = await self._ip_control.power_on()
@@ -258,10 +279,10 @@ class PowerController:
                 self._ip_control.end_starting()
                 self._set(before, tell=True)
                 raise self._ip_control.fault
-            if (reading is PowerState.ON) is not self._reads_on:
+            if reading is not None and (reading is PowerState.ON) is not self._reads_on:
                 self._reads_on = not self._reads_on
                 self._changed(None)
-            if self._reads_on and (states := await self._async_first_states()) is not None:
+            if reading is PowerState.ON and (states := await self._async_first_states()) is not None:
                 self._ip_control.end_starting()
                 self._set(TvPower.ON)
                 self._changed(states)
@@ -280,10 +301,13 @@ class PowerController:
     async def _async_look_while_starting(self) -> tuple[PowerState | None, bool]:
         """What the TV says, and whether IP Control itself says that it is off.
 
-        IP Control decides where it answers: REST can be a minute behind.
+        IP Control decides where it answers. REST can be a minute behind, so its "off"
+        says nothing here.
         """
         rest, ip_control = await asyncio.gather(self._async_ask_rest(), self._async_ask_ip_control(Priority.USER))
-        return ip_control or rest, ip_control is PowerState.STANDBY
+        if ip_control is None and rest is PowerState.ON:
+            return rest, False
+        return ip_control, ip_control is PowerState.STANDBY
 
     async def _async_first_states(self) -> TvStates | None:
         """The TV's states, once it gives them. Until then it takes no commands."""

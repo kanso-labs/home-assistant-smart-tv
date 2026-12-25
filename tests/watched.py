@@ -2,10 +2,8 @@
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.loader import async_get_integration
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.smart_tv.const import DOMAIN
 from custom_components.smart_tv.coordinator import TvState, TvStateCoordinator
 from custom_components.smart_tv.power import TvPower
 from tests.fakes.clock import Clock
@@ -26,9 +24,6 @@ class Watched:
 
     async def start(self) -> None:
         """Set the entry up, and listen."""
-        # Loaded first, in threads that take real time: it is not theirs to wait for.
-        integration = await async_get_integration(self.hass, DOMAIN)
-        await integration.async_get_component()
         self.entry.add_to_hass(self.hass)
         assert await self.clock.run(self.hass.config_entries.async_setup(self.entry.entry_id))
         assert self.entry.state is ConfigEntryState.LOADED

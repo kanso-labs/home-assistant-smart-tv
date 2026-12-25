@@ -55,6 +55,9 @@
     "certificate_changed": {
       "message": "The TV presents another certificate than the one it was set up with, so nothing was sent to it."
     },
+    "interrupted": {
+      "message": "The integration was stopped before this was done."
+    },
     "no_answer": {
       "message": "The TV did not answer. What was asked of it may or may not have happened."
     },

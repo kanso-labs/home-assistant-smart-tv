@@ -81,6 +81,21 @@ async def test_refusals(running: Watched, tv: FakeTv) -> None:
     assert running.coordinator.last_update_success
 
 
+async def test_refusals_end_with_standby(running: Watched, tv: FakeTv) -> None:
+    """What the TV refused before it was turned off does not count once it is on again."""
+    tv.script["getTVStates"] = [FAILED] * 4
+    for _ in range(4):
+        await running.poll()
+    tv.switch(on=False)
+    await running.poll()
+    assert running.power() is TvPower.STANDBY
+    tv.switch(on=True)
+    tv.script["getTVStates"] = [FAILED]
+    await running.poll()
+    assert running.power() is TvPower.ON
+    assert running.coordinator.last_update_success
+
+
 async def test_no_answer_keeps_the_values(running: Watched, tv: FakeTv) -> None:
     """IP Control that goes away while the TV is on is only shown as that."""
     tv.ip_reply = Reply(error=refused())
@@ -134,6 +149,19 @@ async def test_another_tv(running: Watched, tv: FakeTv) -> None:
     tv.device = ours
     await running.poll()
     assert running.coordinator.last_update_success
+
+
+async def test_another_tv_goes_away(running: Watched, tv: FakeTv) -> None:
+    """Once nobody is at the address any more, our TV is off, and not another one."""
+    tv.device = device_answer(duid="uuid:other")
+    await running.poll()
+    assert error_key(running) == "another_tv"
+    tv.rest_reply = tv.ip_reply = Reply(error=refused())
+    for _ in range(2):
+        await running.poll()
+    assert running.coordinator.last_update_success
+    assert running.power() is TvPower.UNREACHABLE
+    assert running.state().is_on is False
 
 
 async def test_rest_makes_no_sense_later(running: Watched, tv: FakeTv) -> None:
