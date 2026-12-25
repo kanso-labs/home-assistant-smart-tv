@@ -53,25 +53,43 @@ answer's `result` and `error`, the firmware and the time. `<state>-rest.json` is
 each certificate changed since the previous run; the fingerprints stay outside
 the repository.
 
-| State     | When                  | How the state was known                                        |
-| --------- | --------------------- | -------------------------------------------------------------- |
-| `standby` | 2026-12-23, 17:49 UTC | Screen off (seen at 17:18 UTC); `powerControl` read `powerOff` |
-| `home`    | 2026-12-24, 00:59 UTC | Samsung Smart Hub on screen, over HDMI2 (seen)                 |
-| `app`     | 2026-12-24, 01:01 UTC | A Crunchyroll episode playing (seen)                           |
-| `hdmi`    | 2026-12-24, 01:03 UTC | PlayStation 5 on HDMI1 (seen); **HDR not confirmed**           |
+| State     | When       | How the state was known                                     |
+| --------- | ---------- | ----------------------------------------------------------- |
+| `standby` | 2026-12-23 | Screen off (seen); `powerControl` read `powerOff`           |
+| `home`    | 2026-12-24 | Samsung Smart Hub on screen, over HDMI2 (seen)              |
+| `app`     | 2026-12-24 | A streaming app playing (seen)                              |
+| `hdmi`    | 2026-12-24 | A game console on HDMI1 (seen); **HDR not confirmed**       |
+| `hdr`     | 2026-12-25 | The game console on HDMI1 with HDR content on screen (seen) |
 
-Two more files hold the supervised session of 2026-12-24 as it was logged:
-`session-power-transitions.json` (each network power command, with REST
-`PowerState` and IP Control `powerControl` polled every 0.5 s, only changes
-listed) and `session-writes.json` (every volume, mute, input, key and speaker
-call, with its answer and time). They were written from the probe logs, which
-never hold the token or an address.
+The supervised sessions are in files named by date, written from the probe logs,
+which never hold the token or an address:
+
+- `session-2026-12-24-power-transitions.json`: each network power command, with
+  REST `PowerState` and IP Control `powerControl` polled every 0.5 s (only
+  changes listed), and the reads between the runs.
+- `session-2026-12-24-writes.json`: every other IP Control call of that session
+  (reads, volume, mute, inputs, keys, the speaker probe), with its answer and
+  the time it took, and the state samples taken during steps 6 and 7.
+- `session-2026-12-25-power-transitions.json`: the three power rounds of
+  2026-12-25, in the same form.
+
+A reading with no fixture says so where it is used, with its source.
+
+**Correction.** Until 2026-12-25 the sanitizer took `device.TokenAuthSupport` in
+the REST answer for a token, because of its name, and wrote `REDACTED-TOKEN`. It
+now keeps a key ending in `support` whose value is only `"true"` or `"false"`.
+The `<state>-rest.json` fixtures were corrected by hand to `"true"`, the value
+`TokenAuthSupport` has in `isSupport` in the same file (and in the unsanitized
+standby capture of 2026-12-23), without contacting the TV again.
+
+`tests/test_fixtures.py` checks that each fixture parses, is named by the scheme
+above, and holds only the fake UUID, serial number, token and addresses.
 
 ## Ports
 
-Checked 2026-12-23 at 17:18 UTC, from the server described above, **with the TV
-in standby** (screen off, seen; `powerControl` read `powerOff`). Only the ports
-the VPN's policy lets through were tried.
+Checked 2026-12-23, from the server described above, **with the TV in standby**
+(screen off, seen; `powerControl` read `powerOff`). Only the ports the VPN's
+policy lets through were tried.
 
 | Port | Answers | What it is                                                                         |
 | ---- | ------- | ---------------------------------------------------------------------------------- |
@@ -94,14 +112,19 @@ the VPN (2026-12-23, read; fixture `standby-rest.json`).
   and numbers (`"-1"`, `"0"`, `"1"`).
 - `device.id`, `device.duid`, `device.udn` and the top-level `id` are the same
   value, a UUID prefixed with `uuid:`.
-- `device.wifiMac` holds a MAC address although the TV is wired (V15).
+- `device.wifiMac` holds a MAC address although the TV is wired. **It is the
+  wired interface's** (V15): it matches the wired MAC address on the TV's About
+  screen, and the Wi-Fi MAC address shown there is a different one (seen and
+  photographed, 2026-12-25). The name is misleading.
 - `device.firmwareVersion` is `Unknown`.
 - `device.developerMode` is `1` and `device.developerIP` names a machine on the
-  home network. Diagnostics must redact `developerIP` as well as `ip`.
+  home network. Diagnostics must redact `developerIP` and `ip`, and also
+  `wifiMac`, `id`, `duid` and `udn`, `getDeviceInformation`'s `serialNumber`,
+  and the token.
 - **`device.PowerState` has three values**: `on`; `standby` for at least the
-  first 10 minutes after a power-off; and `""`, an empty string, after a long
-  standby (read from 17:18 to 23:19 UTC on 2026-12-23 with the screen off,
-  seen). When it turns from `standby` to `""` is not known. See V2.
+  first 12 minutes after a power-off; and `""`, an empty string, after a long
+  standby (read for six hours on 2026-12-23 with the screen off, seen). When it
+  turns from `standby` to `""` is not known. See V2.
 
 ## TLS on ports 1516 and 8002 (V11, V21)
 
@@ -132,9 +155,9 @@ negotiated TLS 1.2 every time (`ECDHE-RSA-AES256-GCM-SHA384`, or
 with `TLS_AES_256_GCM_SHA384`. Neither certificate verifies, so the integration
 connects with verification off (Home Assistant's no-verify client context).
 
-**Fingerprint stability (V21).** Read every hour from 17:25 on 2026-12-23 to
-00:25 on 2026-12-24 (read): the same fingerprint on each port all along, through
-six hours of standby and a power-on with the remote. After a TV restart, a full
+**Fingerprint stability (V21).** Read every hour for seven hours, 2026-12-23 to
+2026-12-24 (read): the same fingerprint on each port all along, through six
+hours of standby and a power-on with the remote. After a TV restart, a full
 night in standby and a firmware update: _pending_.
 
 ## IP Control on port 1516
@@ -162,8 +185,10 @@ night in standby and a firmware update: _pending_.
   `tint`, as numbers.
 - `getDeviceInformation` answers `modelID` (the REST `model` value),
   `serialNumber` and `FWVersion`.
-- An error comes back as a JSON-RPC `error` object with a string `data`, for
-  example `{"code": -32002, "message": "Server error", "data": "Failed"}`.
+- An error comes back as a JSON-RPC `error` object. Its `data` is a string
+  (`"Failed"`) for -32002, as in
+  `{"code": -32002, "message": "Server error", "data": "Failed"}`, and `null`
+  for -32601.
 - **Most setting reads are refused in standby with -32601 "Method not found"**:
   `pictureModeControl`, `contrastControl`, `brightnessControl`,
   `sharpnessControl`, `colorControl`, `tintControl`, `soundModeControl` and
@@ -176,118 +201,206 @@ night in standby and a firmware update: _pending_.
 
 Status of each item of the live verification list for M0 step 0.5. V3, V12 to
 V14, V16 and the second half of V17 are not part of this step. The supervised
-session ran on 2026-12-24 from 00:46 to 01:26 UTC, with Rodrigo in front of the
-TV, and stopped at his request before steps 9 and 10.
+session of 2026-12-24 lasted 40 minutes, with Rodrigo in front of the TV, and
+stopped at his request before steps 9 and 10. A second supervised session, on
+2026-12-25, lasted 30 minutes and ran three power rounds, steps 9 and 10, and an
+HDR read.
 
-| #   | Status   | Answer in short                                                                                                                                                 |
-| --- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| V1  | partial  | 1516 answers through standby while polled; `powerOn` after 1 min works; after 1.5 and 10 min it does not answer and the TV leaves the network for over a minute |
-| V2  | answered | `on`, `standby` (first 10 min at least), `""` (long standby); transitions timed below                                                                           |
-| V4  | answered | Standby, Smart Hub, app and HDMI recorded; HDR not confirmed                                                                                                    |
-| V5  | partial  | `soundModeControl` works while on; the other four settings were not tried (no written method names)                                                             |
-| V6  | partial  | `powerOff` to standby 2 to 15 s; `powerOn` to "on" 2 s after 1 min of standby; first good `getTVStates` not timed                                               |
-| V7  | answered | Optical output: absolute volume and mute refused (-32002); TV speakers: both work                                                                               |
-| V8  | answered | `HDMI1` to `HDMI3` and `TV` accepted; `HDMI4`, with nothing connected, refused (-32002)                                                                         |
-| V9  | answered | Nine keys accepted and seen; 0.6 to 0.8 s per key over the VPN                                                                                                  |
-| V10 | answered | Yes                                                                                                                                                             |
-| V11 | answered | Handshake works with all of Home Assistant's cipher settings, verification off                                                                                  |
-| V15 | pending  | Rodrigo's reading of the About screen (step 10)                                                                                                                 |
-| V17 | partial  | The fork's token works from a second client on the same host; another MAC not tested                                                                            |
-| V18 | partial  | After 1 min: `{"power": "powerOn"}`; after 1.5 and 10 min: no answer within 20 s, then connections refused                                                      |
-| V19 | partial  | After a network `powerOn`: Smart Hub with Samsung TV Plus, then TV Plus full screen; the remote's comparison pending                                            |
-| V20 | answered | TV speakers: sound mode read and write work, volume works; optical: TV reports volume 0, -32002 on absolute volume                                              |
-| V21 | partial  | Unchanged over seven hours; restart, night and firmware update pending                                                                                          |
-| V22 | partial  | No false "on" from 17:25 to 23:19 UTC on 2026-12-23; the night of V1 pending                                                                                    |
+| #   | Status   | Answer in short                                                                                                                                                                                                                                                       |
+| --- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| V1  | partial  | 1516 answers through standby while polled. `powerOn` answered after 1 min (once) and after 12 min (once, after a remote power-off); unanswered after 1.5 min (once, stayed dark) and after about 10 min (twice: one came on, one not observed). A whole night pending |
+| V2  | answered | `on`, `standby` (first 12 min at least), `""` (long standby); transitions timed below                                                                                                                                                                                 |
+| V4  | answered | Standby, Smart Hub, app, HDMI and HDR recorded; no read names HDR                                                                                                                                                                                                     |
+| V5  | partial  | `soundModeControl` works while on; the other four settings were not tried (no written method names)                                                                                                                                                                   |
+| V6  | partial  | `powerOff` to standby 3 to 15 s; `powerOn` to "on" 1 to 3 s when answered, 61 to 75 s when not; first good `getTVStates` 1 s or 66 s                                                                                                                                  |
+| V7  | answered | Optical output: absolute volume and mute refused (-32002); TV speakers: both work                                                                                                                                                                                     |
+| V8  | answered | `HDMI1` to `HDMI3` and `TV` accepted; `HDMI4`, with nothing connected, refused (-32002)                                                                                                                                                                               |
+| V9  | answered | Nine keys accepted and seen; 0.62 to 0.76 s per key over the VPN                                                                                                                                                                                                      |
+| V10 | answered | Yes                                                                                                                                                                                                                                                                   |
+| V11 | answered | Handshake works with all of Home Assistant's cipher settings, verification off                                                                                                                                                                                        |
+| V15 | answered | Yes: REST `wifiMac` matches the wired MAC address on the About screen; the Wi-Fi MAC is another                                                                                                                                                                       |
+| V17 | partial  | The fork's token works from a second client on the same host; another MAC not tested                                                                                                                                                                                  |
+| V18 | partial  | Answered at once: `{"power": "powerOn"}`, 0.6 s; otherwise no answer within 20 s and connections refused for about a minute; the screen came on in round C (seen) and stayed dark at 01:24:43 (reported)                                                              |
+| V19 | answered | Network `powerOn` and the remote's power button alike: Smart Hub with Samsung TV Plus, then TV Plus full screen 5 to 10 s later                                                                                                                                       |
+| V20 | answered | TV speakers: sound mode read and write work, volume works; optical: TV reports volume 0, -32002 on absolute volume                                                                                                                                                    |
+| V21 | partial  | Unchanged over seven hours; restart, night and firmware update pending                                                                                                                                                                                                |
+| V22 | partial  | No false "on" through six hours of standby on 2026-12-23; the night of V1 pending                                                                                                                                                                                     |
 
 ### V1, V6 and V18: power
 
-All power commands below went over the network with `powerControl`; REST and IP
-Control were polled every 0.5 s around each one (fixture
-`session-power-transitions.json`). The fork kept polling throughout, so this is
-the "polled" half of V1; the half with nothing polling waits for the night with
-the fork disabled.
+All power commands below went over the network with `powerControl`, unless a row
+says the remote. REST and IP Control were polled every 0.5 s around each one
+(fixtures `session-2026-12-24-power-transitions.json` and
+`session-2026-12-25-power-transitions.json`). The fork kept polling throughout,
+so this is the "polled" half of V1; the half with nothing polling waits for the
+night with the fork disabled.
 
-**Port 1516 in standby.** It answered every read from 17:25 to 23:19 UTC on
+**Port 1516 in standby.** It answered every read through six hours of standby on
 2026-12-23 (one read a minute by our monitor, on top of the fork's polling), and
-through every standby of the session. Port 8002 stayed open in standby too.
+through every standby of both sessions. Port 8002 stayed open in standby too.
 
-| Time (UTC) | Command    | In standby before | Answer                         | IP Control reads the new state             | REST reads the new state          | Seen                                                     |
-| ---------- | ---------- | ----------------- | ------------------------------ | ------------------------------------------ | --------------------------------- | -------------------------------------------------------- |
-| 01:08:44   | `powerOff` | -                 | `{"power": "powerOff"}`, 0.6 s | 2 s                                        | `standby` after 5 s               |                                                          |
-| 01:09:44   | `powerOn`  | 60 s              | `{"power": "powerOn"}`, 0.6 s  | 1 s                                        | `on` after 2 s                    | Smart Hub with Samsung TV Plus, then TV Plus full screen |
-| 01:11:31   | `powerOff` | -                 | `{"power": "powerOff"}`, 0.7 s | 2 s                                        | `standby` after 5 s               |                                                          |
-| 01:21:14   | `powerOn`  | 9 min 43 s        | none: timed out after 20 s     | `powerOn` after 62 s                       | `on` after 75 s                   | not observed                                             |
-| 01:23:06   | `powerOff` | -                 | `{"power": "powerOff"}`, 1.2 s | 4 s                                        | `standby` after 15 s              |                                                          |
-| 01:24:43   | `powerOn`  | 1 min 37 s        | none: timed out after 20 s     | no answer when polling stopped at 01:26:30 | no answer at 01:25:47 to 01:25:51 | **the TV did not come on** some time later (Rodrigo)     |
+#### First session, 2026-12-24
+
+| Time (UTC) | Command    | In standby before | Answer                         | IP Control reads the new state  | REST reads the new state   | Seen                                                     |
+| ---------- | ---------- | ----------------- | ------------------------------ | ------------------------------- | -------------------------- | -------------------------------------------------------- |
+| 01:08:44   | `powerOff` | -                 | `{"power": "powerOff"}`, 0.6 s | 2 s                             | `standby` after 5 s        |                                                          |
+| 01:09:44   | `powerOn`  | 60 s              | `{"power": "powerOn"}`, 0.6 s  | 1 s                             | `on` after 2 s             | Smart Hub with Samsung TV Plus, then TV Plus full screen |
+| 01:11:31   | `powerOff` | -                 | `{"power": "powerOff"}`, 0.7 s | 2 s                             | `standby` after 5 s        |                                                          |
+| 01:21:14   | `powerOn`  | 9 min 43 s        | none: timed out after 20 s     | `powerOn` after 62 s (see note) | `on` after 75 s (see note) | not observed                                             |
+| 01:23:06   | `powerOff` | -                 | `{"power": "powerOff"}`, 1.2 s | 4 s                             | `standby` after 15 s       |                                                          |
+| 01:24:43   | `powerOn`  | 1 min 37 s        | none: timed out after 20 s     | no answer for 107 s (see note)  | no answer (see note)       | **the TV did not come on** some time later (reported)    |
 
 - After a `powerOn` that worked at once (60 s of standby), both protocols
   dropped one or two reads in the next 25 s, then settled.
-- **After 1.5 and 10 minutes of standby, `powerOn` was not answered.** Within 4
-  s every port stopped answering; then the TV refused connections on every port
-  (it was reachable, its services were not). After 10 minutes, IP Control came
-  back reading `powerOn` 62 s later and REST reading `on` 75 s later. After 1.5
-  minutes, nothing answered for at least 107 s, when the session was stopped,
-  and the screen stayed dark.
-- Not measured: the time to the first good `getTVStates` after a power-on, and
-  whether the slow power-on repeats (the repeat of the 10-minute round was cut
-  short).
+- After the unanswered `powerOn` of 01:21:14 the poller stopped at 44 s, with
+  connections refused. The later readings are in `reads_between_runs` of the
+  same fixture: IP Control read `powerOn` at 01:22:16 to 01:22:17 (62 s; read,
+  probe log), and REST answered `on` at 01:22:29 (75 s; read, from a terminal
+  loop whose output survives only in the session transcript). The same loop
+  shows port 1516 accepting connections from 01:22:16 and ports 8001 and 8002
+  from 01:22:29.
+- After the unanswered `powerOn` of 01:24:43, REST failed from 4 s and the
+  poller logged no REST reading after that; IP Control failed every read until
+  polling stopped at 01:26:30 (107 s). The coordinator's own REST read at
+  01:25:47 to 01:25:51 got no answer (reported; no fixture). Some time later
+  Rodrigo reported that the screen had stayed dark.
 
-**What it means for R1.** The fear that port 1516 closes in standby did not come
-true while the TV was polled: it answered for six hours. But a new risk showed
-up: after more than about a minute in standby, `powerOn` over the network was
-not answered, the TV left the network for over a minute, and once it did not
-come on at all. Until the overnight test and a repeat of the 10-minute round say
-more, M1 must:
+#### Second session, 2026-12-25
 
-- treat a `powerOn` that times out or drops the connection as "maybe on", not as
-  a failure;
-- not mark the TV unavailable while its ports refuse connections for up to about
-  90 s after a `powerOn`;
-- read the state again after that, and only then report whether the TV came on.
+Times are from the probe logs, in UTC, except three cells of round A: how it was
+turned off, how long it had been on before and how long it stayed in standby
+come from the fork's entity history in Home Assistant (read only), which lags
+the TV by 3 to 4 s.
 
-Whether the standby probe must become a deliberate keep-alive, and whether
-power-on after a long standby works at all, stay open: they need the night with
-the fork disabled (V1's other half).
+| Round | Turned off          | On before the power-off | Standby     | Turned on                     | Answer                        | IP Control reads `powerOn` | First good `getTVStates`  | REST reads `on` | Seen                                                         |
+| ----- | ------------------- | ----------------------- | ----------- | ----------------------------- | ----------------------------- | -------------------------- | ------------------------- | --------------- | ------------------------------------------------------------ |
+| A     | remote (history)    | about 7 h (history)     | 12 min 20 s | network `powerOn`, 20:39:30.0 | `{"power": "powerOn"}`, 0.6 s | 1.3 s                      | 1.0 s (see below)         | 2.7 s           | On in a few seconds; Smart Hub, then TV Plus full screen     |
+| B     | remote, 20:42:29    | 3 min                   | 80 s        | remote, 20:43:49              | -                             | at once                    | -                         | at once         | Same as A                                                    |
+| C     | network, 20:44:30.4 | 41 s                    | 10 min 30 s | network `powerOn`, 20:55:00.4 | none: timed out after 20.4 s  | 60.8 s                     | 66.4 s (-32002 at 62.7 s) | 72.2 s          | **On in a few seconds**; Smart Hub, then TV Plus full screen |
+
+- In round B, IP Control read `powerOff` at 20:42:29.2 and REST `standby` at
+  20:42:29.9. After the remote's power-on both read `on` in the same poll.
+- In round C, the `powerOff` was answered in 0.6 s, and IP Control read
+  `powerOff` 2.2 s and REST `standby` 3.0 s later. After the `powerOn`, IP
+  Control reads timed out from 3.4 s and were refused from 8.6 s, until IP
+  Control came back at 60.8 s; REST failed from 3.5 s (a timeout, then no
+  connection) until 72.2 s. **Yet the screen came on within a few seconds**
+  (seen). The command took effect. That the TV's network services restart while
+  the TV itself is already on is an inference from this round, not something
+  measured.
+- **`getTVStates` also answers in standby**, so its first good answer marks
+  readiness only after an outage: in round A it answered 1.0 s after the
+  `powerOn`, with the standby values (picture mode `Gen_327705`). After the
+  outage of round C it was refused once with -32002, then answered at 66.4 s.
+
+#### Why one `powerOn` is answered and another is not
+
+Five network `powerOn` commands were sent after a power-off: 01:09:44, 01:21:14
+and 01:24:43 on 2026-12-24, and rounds A and C. Two of them were answered
+(01:09:44 and A), three were not. Two causes are open:
+
+1. **How long the TV had been on before the power-off.** It fits all five on its
+   own: before the three unanswered ones the TV had been on for under two
+   minutes (about 1 min 45 s, about 50 s and 41 s), and before the two answered
+   ones for at least 22 minutes (01:09:44) and about seven hours (A).
+2. **How the TV was turned off.** All three unanswered ones followed a network
+   `powerOff`, and round A followed a power-off with the remote. But 01:09:44
+   was answered after a network `powerOff` too, so this cause fits only with an
+   exception for a short standby (60 s there).
+
+Standby length alone is ruled out: 60 s was answered, 1 min 37 s was not, and 12
+min 20 s was. Round B, turned on with the remote, says nothing about either
+cause. Both stay open until a test separates them.
+
+The unanswered `powerOn` of 01:24:43 was reported as leaving the screen dark.
+That stays as observed and unexplained: in round C the screen came on although
+nothing answered.
+
+#### What it means for R1, and the rules for M1
+
+The fear that port 1516 closes in standby did not come true while the TV was
+polled: it answered for six hours. The risk is the power-on instead: a network
+`powerOn` can go unanswered while the TV does come on, and its network services
+then stay away for about a minute. Until the overnight test says more, M1 must
+follow these rules:
+
+- **On or off is decided from `powerControl` or REST `PowerState`, never from
+  `getTVStates`**, which answers in standby too. Once the TV reads on, wait for
+  a good `getTVStates` before reading the rest.
+- **The power-on window** starts when `powerOn` is sent and lasts 90 s: the
+  longest outage measured is 72 s (REST in round C), plus a margin.
+- **Inside the window:**
+  - a timed-out or dropped `powerOn` means "probably on", not a failure;
+  - -32002 on a read means "retry";
+  - the circuit breaker does not open, and the entity stays available, shown as
+    turning on;
+  - a second turn-on is dropped, not queued: what a second `powerOn` does to a
+    TV whose services are restarting is untested;
+  - the IP Control sensor may go off, since the port does refuse connections.
+- **At the end of the window:**
+  - if the TV reads off, report that the power-on failed;
+  - if it is still unreachable, mark the TV unavailable;
+  - in both cases a new turn-on is allowed.
+- **Outside the window and an input change,** -32002 is a refusal: report it to
+  the user, and never remember it (the same code answers a transient read during
+  an input switch and a lasting refusal of absolute volume on optical). -32601
+  is not remembered either (see IP Control).
+
+Whether power-on works after a whole night in standby, with and without the fork
+polling, stays open: Rodrigo will run it another day (V1's other half). Whether
+the standby probe must become a deliberate keep-alive depends on that night.
 
 ### V2: REST `PowerState`
 
-- In standby, right after a power-off: `standby`, from 2 to 15 s after the
-  command (three runs), and still `standby` 9 minutes later (read every 15 s).
-- After a long standby: `""` (2026-12-23, from 17:18 to 23:19 UTC). When it
-  changes from `standby` to `""` is not known.
+- In standby, right after a power-off: `standby`, from 3 to 15 s after the
+  command (four runs). It stayed `standby` through the 10 min 30 s of round C
+  (polled every 0.5 s) and was still `standby` about 12 minutes after round A's
+  power-off with the remote.
+- After a long standby: `""` (2026-12-23, six hours). When it changes from
+  `standby` to `""` is not known.
 - While on: `on`. During a power-on it turns `on` within 2 s of a power-on that
   is answered at once; after an unanswered one, REST does not answer at all for
-  over a minute.
+  72 to 75 s.
 - REST answers in about 0.27 s over the VPN, in standby as when on.
 
 ### V4: the state reads in each situation
 
 From the fixtures of each state (read):
 
-| Field                       | Standby               | Smart Hub over HDMI2 | Crunchyroll playing | PS5 on HDMI1   |
-| --------------------------- | --------------------- | -------------------- | ------------------- | -------------- |
-| `inputSource`               | `TV`                  | `HDMI2`              | `HDMI2`             | `HDMI1`        |
-| `pictureMode`               | `Gen_327705`          | `Gen_327705`         | `FilmmakerMode`     | `Game`         |
-| `soundMode`                 | `ExternalStandard`    | `ExternalStandard`   | `ExternalStandard`  | `ExternalGame` |
-| `speakerSelect`             | `optical`             | `optical`            | `optical`           | `optical`      |
-| `volume`, `mute`            | `0`, `muteOff`        | `0`, `muteOff`       | `0`, `muteOff`      | `0`, `muteOff` |
-| Setting reads (contrast...) | most refused (-32601) | answer               | answer              | answer         |
+| Field                       | Standby               | Smart Hub over HDMI2 | Streaming app playing | Game console on HDMI1 |
+| --------------------------- | --------------------- | -------------------- | --------------------- | --------------------- |
+| `inputSource`               | `TV`                  | `HDMI2`              | `HDMI2`               | `HDMI1`               |
+| `pictureMode`               | `Gen_327705`          | `Gen_327705`         | `FilmmakerMode`       | `Game`                |
+| `soundMode`                 | `ExternalStandard`    | `ExternalStandard`   | `ExternalStandard`    | `ExternalGame`        |
+| `speakerSelect`             | `optical`             | `optical`            | `optical`             | `optical`             |
+| `volume`, `mute`            | `0`, `muteOff`        | `0`, `muteOff`       | `0`, `muteOff`        | `0`, `muteOff`        |
+| Setting reads (contrast...) | most refused (-32601) | answer               | answer                | answer                |
 
 - **`inputSource` is the last selected source, not what is on screen.** With an
   app or Smart Hub on screen it keeps the HDMI input underneath (`HDMI2` with
-  Crunchyroll playing); before any HDMI was chosen it read `TV` with Crunchyroll
-  on screen (00:46 UTC).
+  the streaming app playing); before any HDMI was chosen it read `TV` with the
+  app on screen (first `getTVStates` of the session, in
+  `session-2026-12-24-writes.json`).
 - **`pictureMode` reads `Gen_327705` while Smart Hub is drawn** (and in
   standby), and the real mode otherwise: it turned from `Gen_327705` to
-  `FilmmakerMode` at 01:00:09 when Smart Hub left the screen. That `Gen_` names
-  mean Smart Hub is a hypothesis from these two cases.
-- With the PS5, the TV moved by itself to the `Game` picture mode and the
-  `ExternalGame` sound mode, with backlight 50, contrast 50, sharpness 10,
+  `FilmmakerMode` when Smart Hub left the screen (samples in
+  `session-2026-12-24-writes.json`). That `Gen_` names mean Smart Hub is a
+  hypothesis from these two cases.
+- With the game console, the TV moved by itself to the `Game` picture mode and
+  the `ExternalGame` sound mode, with backlight 50, contrast 50, sharpness 10,
   colour 30 and colour tone `Standard` (against 34, 45, 0, 25 and `Warm2` in
-  `FilmmakerMode`): picture values are per mode. No read showed anything
-  HDR-specific (no `HDR` suffix), and HDR on screen was not confirmed.
-- One `getTVStates` read during an input switch was refused with -32002
-  (01:02:51).
+  `FilmmakerMode`): picture values are per mode. HDR on screen was not confirmed
+  for that capture.
+- **HDR (2026-12-25, `hdr` fixtures).** With HDR content from the game console
+  on screen (seen by Rodrigo), three full reads 15 s apart were identical to
+  each other and to the 2026-12-24 `hdmi` capture, field by field. Since that
+  capture was never confirmed as SDR, their being identical proves nothing by
+  itself. What stands is that **no read has an HDR field**: `getVideoStates`
+  holds only brightness, colour, contrast, sharpness and tint, and neither REST
+  nor any IP Control read names HDR, the dynamic range or the signal. The
+  integration cannot report HDR from these reads.
+- One `getTVStates` read during an input switch was refused with -32002 (the
+  samples in `session-2026-12-24-writes.json`).
 - `speakerSelectControl` and `getTVStates` name the same output differently:
   `AudioOut/Optical` and `optical`, `Internal` and `internal`.
 
@@ -321,17 +434,17 @@ The TV sends its sound to a receiver over optical (`AudioOut/Optical`).
 ### V8: inputs
 
 `inputSourceControl` accepted `HDMI1`, `HDMI2` and `HDMI3`, each read back by
-`getTVStates` and seen (a PlayStation, a Nintendo Switch, a Chromecast).
-`HDMI4`, with nothing connected, was refused with -32002 `Failed`, the input
-stayed `HDMI3`, and the TV showed "Não encontrado" (seen). `TV` was accepted and
-opened Samsung TV Plus, which is set as the TV's default channel (seen).
+`getTVStates` and seen (two game consoles and a streaming device). `HDMI4`, with
+nothing connected, was refused with -32002 `Failed`, the input stayed `HDMI3`,
+and the TV showed "Não encontrado" (seen). `TV` was accepted and opened Samsung
+TV Plus, which is set as the TV's default channel (seen).
 
 ### V9: remote keys
 
 `firstScreen`, `cursorRight`, `cursorLeft`, `cursorDn`, `cursorUp`, `return`,
 `menu`, `exit`, `exit` were each accepted, echoing `{"remoteKey": "<name>"}`, in
-0.62 to 0.76 s per call over the VPN, from 00:58:14 to 00:58:54 UTC on
-2026-12-24 (fixture `session-writes.json`). Seen: Smart Hub opened, the focus
+0.62 to 0.76 s per call over the VPN, 5 s apart, on 2026-12-24 (fixture
+`session-2026-12-24-writes.json`, `took`). Seen: Smart Hub opened, the focus
 moved, the screen went back, the settings menu opened and everything closed. No
 power, channel, enter or OK key was sent.
 
@@ -339,14 +452,19 @@ power, channel, enter or OK key was sent.
 
 After the network `powerOn` of 01:09:44: Smart Hub, with Samsung TV Plus playing
 in it, then Samsung TV Plus full screen (seen; how long Smart Hub stayed was not
-timed). The same after the Samsung remote's power button: _pending_ (step 9).
+timed). On 2026-12-25 it was the same each time, seen by Rodrigo: after the
+network `powerOn` of round A, after the remote's power button in round B, and
+after the unanswered network `powerOn` of round C. TV Plus went full screen 5 to
+10 s after Smart Hub appeared. So a power-on opens the same screen however it is
+sent.
 
 ### V22: "on" while the screen is off
 
-From 17:25 to 23:19 UTC on 2026-12-23, read every minute, REST read `""` and IP
-Control `powerOff` every time, with the screen off: no false "on". At 23:20 both
-turned `on` when Rodrigo turned the TV on with the remote (seen). The night of
-V1 is still to come.
+Through six hours of standby on 2026-12-23, read every minute, REST read `""`
+and IP Control `powerOff` every time, with the screen off: no false "on". Both
+turned `on` at the next poll when Rodrigo turned the TV on with the remote
+(seen). The monitor's log is kept outside the repository; there is no fixture.
+The night of V1 is still to come.
 
 ### V10: a second request on a kept-alive connection
 

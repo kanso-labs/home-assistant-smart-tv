@@ -9,7 +9,7 @@
       "Language": "pt_BR",
       "OS": "Tizen",
       "PowerState": "",
-      "TokenAuthSupport": "REDACTED-TOKEN",
+      "TokenAuthSupport": "true",
       "VoiceSupport": "true",
       "WallScreenRatio": "-1",
       "WallService": "false",

@@ -1,0 +1,256 @@
+{
+  "captured": "2026-12-25",
+  "note": "Times are UTC. REST PowerState and IP Control powerControl each polled every 0.5 s; only changes are listed. Runs a and c: since_cmd is seconds since the network powerOn was sent, and getTVStates (src states) was polled from the powerOn until its first good answer. Run b: no command was sent; t is seconds since the poller started, and the TV was turned off and on with its own remote. Run b's poller started at 20:42:58, after the remote's power-off at 20:42:29, which run a caught.",
+  "runs": {
+    "a-remote-off-then-network-on": [
+      {
+        "cmd_at": "20:39:30",
+        "src": "start",
+        "utc": "20:29:52.5"
+      },
+      {
+        "src": "rest",
+        "took": 0.546,
+        "utc": "20:29:53.1",
+        "value": "standby"
+      },
+      {
+        "src": "ipc",
+        "took": 0.9,
+        "utc": "20:29:53.4",
+        "value": "{\"power\": \"powerOff\"}"
+      },
+      {
+        "action": "powerOn",
+        "since_cmd": 0.0,
+        "src": "cmd-sent",
+        "utc": "20:39:30.0"
+      },
+      {
+        "answer": {
+          "id": "1",
+          "jsonrpc": "2.0",
+          "result": {
+            "power": "powerOn"
+          }
+        },
+        "since_cmd": 0.62,
+        "src": "cmd",
+        "took": 0.616,
+        "utc": "20:39:30.6"
+      },
+      {
+        "since_cmd": 1.02,
+        "src": "states",
+        "took": 1.018,
+        "utc": "20:39:31.0",
+        "value": "GOOD {\"inputSource\": \"TV\", \"mute\": \"muteOff\", \"pictureMode\": \"Gen_327705\", \"pictureSize\": \"16:9\", \"soundMode\": \"ExternalStandard\", \"speakerSelect\": \"optical\", \"volume\": 0}"
+      },
+      {
+        "since_cmd": 1.33,
+        "src": "ipc",
+        "took": 0.611,
+        "utc": "20:39:31.3",
+        "value": "{\"power\": \"powerOn\"}"
+      },
+      {
+        "since_cmd": 2.7,
+        "src": "rest",
+        "took": 1.427,
+        "utc": "20:39:32.7",
+        "value": "on"
+      },
+      {
+        "since_cmd": 179.28,
+        "src": "ipc",
+        "took": 0.681,
+        "utc": "20:42:29.2",
+        "value": "{\"power\": \"powerOff\"}"
+      },
+      {
+        "since_cmd": 179.97,
+        "src": "rest",
+        "took": 0.407,
+        "utc": "20:42:29.9",
+        "value": "standby"
+      },
+      {
+        "since_cmd": 200.37,
+        "src": "end",
+        "utc": "20:42:50.3"
+      }
+    ],
+    "b-remote-off-and-on": [
+      {
+        "src": "rest",
+        "t": 0.272,
+        "took": 0.271,
+        "utc": "20:42:58",
+        "value": "standby"
+      },
+      {
+        "src": "ipc",
+        "t": 0.615,
+        "took": 0.612,
+        "utc": "20:42:59",
+        "value": "{\"power\": \"powerOff\"}"
+      },
+      {
+        "src": "ipc",
+        "t": 50.332,
+        "took": 1.157,
+        "utc": "20:43:49",
+        "value": "{\"power\": \"powerOn\"}"
+      },
+      {
+        "src": "rest",
+        "t": 50.865,
+        "took": 0.321,
+        "utc": "20:43:49",
+        "value": "on"
+      }
+    ],
+    "c-network-off-then-network-on": [
+      {
+        "src": "pre",
+        "utc": "20:44:28.9",
+        "value": "{\"power\": \"powerOn\"}"
+      },
+      {
+        "src": "rest",
+        "took": 0.264,
+        "utc": "20:44:29.2",
+        "value": "on"
+      },
+      {
+        "src": "ipc",
+        "took": 0.598,
+        "utc": "20:44:29.5",
+        "value": "{\"power\": \"powerOn\"}"
+      },
+      {
+        "action": "powerOff",
+        "src": "off-sent",
+        "utc": "20:44:30.4"
+      },
+      {
+        "answer": {
+          "id": "1",
+          "jsonrpc": "2.0",
+          "result": {
+            "power": "powerOff"
+          }
+        },
+        "src": "off",
+        "took": 0.603,
+        "utc": "20:44:31.0"
+      },
+      {
+        "cmd_at": "20:55:00",
+        "off_at": "20:44:30",
+        "src": "start",
+        "utc": "20:44:31.0"
+      },
+      {
+        "src": "ipc",
+        "took": 0.632,
+        "utc": "20:44:32.6",
+        "value": "{\"power\": \"powerOff\"}"
+      },
+      {
+        "src": "rest",
+        "took": 0.49,
+        "utc": "20:44:33.4",
+        "value": "standby"
+      },
+      {
+        "action": "powerOn",
+        "since_cmd": 0.0,
+        "src": "cmd-sent",
+        "utc": "20:55:00.4"
+      },
+      {
+        "since_cmd": 3.41,
+        "src": "states",
+        "took": 3.406,
+        "utc": "20:55:03.8",
+        "value": "ERR:TimeoutError"
+      },
+      {
+        "since_cmd": 3.47,
+        "src": "ipc",
+        "took": 3.404,
+        "utc": "20:55:03.9",
+        "value": "ERR:TimeoutError"
+      },
+      {
+        "since_cmd": 3.52,
+        "src": "rest",
+        "took": 3.133,
+        "utc": "20:55:04.0",
+        "value": "ERR:TimeoutError"
+      },
+      {
+        "since_cmd": 6.52,
+        "src": "rest",
+        "took": 3.003,
+        "utc": "20:55:07.0",
+        "value": "ERR:URLError"
+      },
+      {
+        "since_cmd": 8.61,
+        "src": "states",
+        "took": 2.199,
+        "utc": "20:55:09.1",
+        "value": "ERR:ConnectionRefusedError"
+      },
+      {
+        "since_cmd": 8.68,
+        "src": "ipc",
+        "took": 2.21,
+        "utc": "20:55:09.1",
+        "value": "ERR:ConnectionRefusedError"
+      },
+      {
+        "error": "TimeoutError: The read operation timed out",
+        "since_cmd": 20.43,
+        "src": "cmd",
+        "took": 20.428,
+        "utc": "20:55:20.9"
+      },
+      {
+        "since_cmd": 60.81,
+        "src": "ipc",
+        "took": 0.597,
+        "utc": "20:56:01.3",
+        "value": "{\"power\": \"powerOn\"}"
+      },
+      {
+        "since_cmd": 62.7,
+        "src": "states",
+        "took": 2.553,
+        "utc": "20:56:03.1",
+        "value": "{\"code\": -32002, \"message\": \"Server error\", \"data\": \"Failed\"}"
+      },
+      {
+        "since_cmd": 66.39,
+        "src": "states",
+        "took": 1.154,
+        "utc": "20:56:06.8",
+        "value": "GOOD {\"inputSource\": \"TV\", \"mute\": \"muteOff\", \"pictureMode\": \"FilmmakerMode\", \"pictureSize\": \"16:9\", \"soundMode\": \"ExternalStandard\", \"speakerSelect\": \"optical\", \"volume\": 0}"
+      },
+      {
+        "since_cmd": 72.15,
+        "src": "rest",
+        "took": 0.367,
+        "utc": "20:56:12.6",
+        "value": "on"
+      },
+      {
+        "since_cmd": 200.64,
+        "src": "end",
+        "utc": "20:58:21.1"
+      }
+    ]
+  }
+}

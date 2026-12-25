@@ -1,6 +1,313 @@
 {
   "captured": "2026-12-24",
-  "note": "t is seconds since the poller started; the command is sent at about t=1.5. REST PowerState and IP Control powerControl each polled every 0.5 s; only changes are listed.",
+  "note": "t is seconds since the poller started; the command is sent at about t=1.5. REST PowerState and IP Control powerControl each polled every 0.5 s; only changes are listed. reads_between_runs: reads outside the pollers, from 01:12 to 01:24. The ipc entries are powerControl reads from the probe log, every 16 s during the 10-minute standby and every 6 s after the unanswered powerOn of 01:21:14. The rest-and-ports entries are a terminal loop run every 6 s from 01:22:05, whose output survives only in the session transcript: REST PowerState (ERR is no answer) and whether a TCP connection to 8001, 8002 and 1516 opened (+) or not (-).",
+  "reads_between_runs": [
+    {
+      "src": "ipc",
+      "took": 0.604,
+      "utc": "2026-12-24T01:12:18Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "port8002": "open",
+      "src": "rest",
+      "utc": "2026-12-24T01:12:18Z",
+      "value": "standby"
+    },
+    {
+      "src": "ipc",
+      "took": 0.62,
+      "utc": "2026-12-24T01:12:34Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.616,
+      "utc": "2026-12-24T01:12:50Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.623,
+      "utc": "2026-12-24T01:13:06Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.608,
+      "utc": "2026-12-24T01:13:22Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.622,
+      "utc": "2026-12-24T01:13:38Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.624,
+      "utc": "2026-12-24T01:13:54Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.616,
+      "utc": "2026-12-24T01:14:11Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.629,
+      "utc": "2026-12-24T01:14:27Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.618,
+      "utc": "2026-12-24T01:14:43Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.616,
+      "utc": "2026-12-24T01:14:59Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.611,
+      "utc": "2026-12-24T01:15:15Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.629,
+      "utc": "2026-12-24T01:15:31Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.619,
+      "utc": "2026-12-24T01:15:47Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.62,
+      "utc": "2026-12-24T01:16:03Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.618,
+      "utc": "2026-12-24T01:16:19Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.621,
+      "utc": "2026-12-24T01:16:35Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.62,
+      "utc": "2026-12-24T01:16:51Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.667,
+      "utc": "2026-12-24T01:17:08Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.609,
+      "utc": "2026-12-24T01:17:24Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.618,
+      "utc": "2026-12-24T01:17:40Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.617,
+      "utc": "2026-12-24T01:17:56Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.625,
+      "utc": "2026-12-24T01:18:12Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.616,
+      "utc": "2026-12-24T01:18:28Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.609,
+      "utc": "2026-12-24T01:18:44Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.626,
+      "utc": "2026-12-24T01:19:00Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.601,
+      "utc": "2026-12-24T01:19:16Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.612,
+      "utc": "2026-12-24T01:19:32Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.609,
+      "utc": "2026-12-24T01:19:48Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.611,
+      "utc": "2026-12-24T01:20:04Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.6,
+      "utc": "2026-12-24T01:20:21Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.606,
+      "utc": "2026-12-24T01:20:37Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.645,
+      "utc": "2026-12-24T01:20:53Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.132,
+      "utc": "2026-12-24T01:22:05Z",
+      "value": "ConnectionRefusedError: [Errno 111] Connection refused"
+    },
+    {
+      "ports": "8001- 8002- 1516-",
+      "src": "rest-and-ports",
+      "utc": "2026-12-24T01:22:05Z",
+      "value": "ERR"
+    },
+    {
+      "src": "ipc",
+      "took": 0.134,
+      "utc": "2026-12-24T01:22:11Z",
+      "value": "ConnectionRefusedError: [Errno 111] Connection refused"
+    },
+    {
+      "ports": "8001- 8002- 1516-",
+      "src": "rest-and-ports",
+      "utc": "2026-12-24T01:22:11Z",
+      "value": "ERR"
+    },
+    {
+      "ports": "8001- 8002- 1516+",
+      "src": "rest-and-ports",
+      "utc": "2026-12-24T01:22:16Z",
+      "value": "ERR"
+    },
+    {
+      "src": "ipc",
+      "took": 0.613,
+      "utc": "2026-12-24T01:22:17Z",
+      "value": "{\"power\": \"powerOn\"}"
+    },
+    {
+      "ports": "8001- 8002- 1516+",
+      "src": "rest-and-ports",
+      "utc": "2026-12-24T01:22:23Z",
+      "value": "ERR"
+    },
+    {
+      "src": "ipc",
+      "took": 0.709,
+      "utc": "2026-12-24T01:22:24Z",
+      "value": "{\"power\": \"powerOn\"}"
+    },
+    {
+      "ports": "8001+ 8002+ 1516+",
+      "src": "rest-and-ports",
+      "utc": "2026-12-24T01:22:29Z",
+      "value": "on"
+    },
+    {
+      "src": "ipc",
+      "took": 0.619,
+      "utc": "2026-12-24T01:22:30Z",
+      "value": "{\"power\": \"powerOn\"}"
+    },
+    {
+      "ports": "8001+ 8002+ 1516+",
+      "src": "rest-and-ports",
+      "utc": "2026-12-24T01:22:36Z",
+      "value": "on"
+    },
+    {
+      "src": "ipc",
+      "took": 0.634,
+      "utc": "2026-12-24T01:22:37Z",
+      "value": "{\"power\": \"powerOn\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.629,
+      "utc": "2026-12-24T01:22:59Z",
+      "value": "{\"power\": \"powerOn\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.646,
+      "utc": "2026-12-24T01:23:58Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "rest",
+      "utc": "2026-12-24T01:23:58Z",
+      "value": "standby"
+    },
+    {
+      "src": "ipc",
+      "took": 0.646,
+      "utc": "2026-12-24T01:24:14Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.598,
+      "utc": "2026-12-24T01:24:30Z",
+      "value": "{\"power\": \"powerOff\"}"
+    }
+  ],
   "runs": {
     "off1": [
       {
