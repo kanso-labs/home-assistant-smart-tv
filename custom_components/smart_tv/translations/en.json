@@ -63,6 +63,9 @@
     "certificate_changed": {
       "message": "The TV presents another certificate than the one it was set up with, so nothing was sent to it."
     },
+    "delay_not_possible": {
+      "message": "The delay between two keys can be from 0 to {most} seconds."
+    },
     "hold_not_possible": {
       "message": "Keys cannot be held down on this TV, only pressed. Leave out hold_secs."
     },
@@ -92,6 +95,9 @@
     },
     "token_rejected": {
       "message": "The TV no longer accepts the access token of Home Assistant."
+    },
+    "too_many_repeats": {
+      "message": "Keys can be repeated at most {most} times."
     },
     "turn_off_failed": {
       "message": "The TV did not turn off."

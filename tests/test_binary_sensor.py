@@ -36,6 +36,41 @@ async def test_standby(hass: HomeAssistant, watched: Watched, tv: FakeTv) -> Non
     assert shown(hass) == "off"
 
 
+@pytest.mark.parametrize("on", [True, False])
+async def test_one_lost_answer(hass: HomeAssistant, watched: Watched, tv: FakeTv, on: bool) -> None:
+    """A lost request is not shown, and in standby the next one comes with the next poll."""
+    tv.switch(on=on)
+    await watched.start()
+    method = "getTVStates" if on else "powerControl"
+    tv.script[method] = [Reply(error=TimeoutError(), delay=2)]
+    while tv.script[method]:
+        await watched.clock.advance(1)
+        assert shown(hass) == "on"
+    asked = len(tv.calls)
+    for _ in range(14):
+        await watched.clock.advance(1)
+        assert shown(hass) == "on"
+    assert len(tv.calls) > asked
+
+
+@pytest.mark.parametrize("on", [True, False])
+async def test_silence(hass: HomeAssistant, watched: Watched, tv: FakeTv, on: bool) -> None:
+    """Two requests in a row without an answer are, at the poll after the first."""
+    tv.switch(on=on)
+    await watched.start()
+    tv.ip_reply = Reply(error=TimeoutError(), delay=2)
+    waited = 0
+    while shown(hass) == "on":
+        await watched.clock.advance(1)
+        waited += 1
+        # In standby: a minute, the request, one more poll, and the second request.
+        assert waited <= (25 if on else 85)
+    # Once more after a lost one, and it is all from the start.
+    tv.ip_reply = None
+    await watched.clock.advance(75)
+    assert shown(hass) == "on"
+
+
 @pytest.mark.parametrize("fault", ["token", "certificate", "another_tv"])
 async def test_not_ours_to_use(hass: HomeAssistant, watched: Watched, tv: FakeTv, fault: str) -> None:
     """When everything else is unavailable, this says why: it is off, not unavailable."""

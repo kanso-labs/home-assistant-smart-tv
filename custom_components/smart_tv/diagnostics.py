@@ -98,7 +98,7 @@ def _ip_control(client: IpControlClient) -> dict[str, Any]:
     elif client.is_paused:
         state = "paused"
     else:
-        state = {None: "not_asked", True: "answers", False: "no_answer"}[client.answers]
+        state = {None: "unknown", True: "answers", False: "no_answer"}[client.answers]
     if isinstance(client.fault, TvCertificateError):
         matches: bool | None = False
     else:

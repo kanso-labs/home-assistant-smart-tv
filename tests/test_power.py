@@ -84,6 +84,9 @@ async def test_ip_control_answers_for_rest(watched: Watched, tv: FakeTv) -> None
     tv.power = "powerOff"
     await watched.clock.advance(12)
     assert watched.power() is TvPower.STANDBY
+    tv.power = "powerOn"
+    await watched.clock.advance(12)
+    assert watched.power() is TvPower.ON
 
 
 async def test_unreachable(running: Watched, tv: FakeTv, caplog: pytest.LogCaptureFixture) -> None:
@@ -157,7 +160,7 @@ async def test_turn_on_repeats(standby: Watched, tv: FakeTv) -> None:
 
 async def test_turn_on_refused_answer(standby: Watched, tv: FakeTv) -> None:
     """A TV that says "Failed" is asked again."""
-    tv.script["powerControl"] = [FAILED]
+    tv.script["powerOn"] = [FAILED]
     await standby.clock.run(standby.coordinator.async_turn_on())
     assert standby.count("powerControl", **ON) == 2
     assert standby.power() is TvPower.ON
@@ -203,7 +206,7 @@ async def test_turn_on_never_heard_of_again(standby: Watched, tv: FakeTv) -> Non
 
 async def test_turn_on_seen_by_rest_alone(standby: Watched, tv: FakeTv) -> None:
     """A TV that REST says is on is shown as on, though IP Control never comes back."""
-    tv.script["powerControl"] = [SILENT]
+    tv.script["powerOn"] = [SILENT]
     turning_on = asyncio.ensure_future(standby.coordinator.async_turn_on())
     await standby.clock.advance(6)
     tv.ip_reply = Reply(error=refused())
@@ -245,7 +248,7 @@ async def test_turn_on_cannot_be_sent(standby: Watched, tv: FakeTv, reply: Any, 
     if isinstance(reply, Reply):
         tv.ip_reply = reply
     else:
-        tv.script["powerControl"] = [reply]
+        tv.script["powerOn"] = [reply]
     started = standby.clock.elapsed
     await fails(standby, standby.coordinator.async_turn_on(), key)
     assert standby.clock.elapsed - started < 1
@@ -260,6 +263,7 @@ async def test_token_rejected_while_starting(standby: Watched, tv: FakeTv) -> No
     tv.tokens.clear()
     await fails(standby, asyncio.wait_for(turning_on, 5), "token_rejected")
     assert standby.power() is TvPower.STANDBY
+    assert not standby.entry.runtime_data.ip_control.is_starting
 
 
 async def test_repeat_that_fails(standby: Watched, tv: FakeTv, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -281,6 +285,66 @@ async def test_repeat_that_fails(standby: Watched, tv: FakeTv, monkeypatch: pyte
     await standby.clock.advance(40)
     assert len(sent) == 2
     tv.switch(on=True)
+    await standby.clock.run(turning_on)
+    assert standby.power() is TvPower.ON
+
+
+async def test_rest_does_not_decide_at_the_end(standby: Watched, tv: FakeTv) -> None:
+    """A REST that says "on" makes no success of a power-on that IP Control denies."""
+    tv.turns_on_after = None
+    tv.device = device_answer(PowerState="on")
+    await fails(standby, standby.coordinator.async_turn_on(), "turn_on_failed")
+    assert standby.power() is TvPower.STANDBY
+
+
+async def test_rest_says_off_at_the_end(standby: Watched, tv: FakeTv) -> None:
+    """Where IP Control never comes back, what REST says is better than nothing."""
+    tv.script["powerOn"] = [SILENT]
+    turning_on = asyncio.ensure_future(standby.coordinator.async_turn_on())
+    await standby.clock.advance(6)
+    tv.ip_reply = Reply(error=refused())
+    await fails(standby, turning_on, "turn_on_failed")
+    assert standby.power() is TvPower.STANDBY
+
+
+async def test_turned_off_by_hand_right_after(standby: Watched, tv: FakeTv) -> None:
+    """A TV that came on, and that somebody turns off at once, is not turned on again."""
+    tv.script["getTVStates"] = [FAILED] * 9
+    turning_on = asyncio.ensure_future(standby.coordinator.async_turn_on())
+    await standby.clock.advance(1.5)
+    assert standby.state().is_on is True
+    tv.switch(on=False)
+    await fails(standby, turning_on, "turn_on_failed")
+    assert standby.count("powerControl", **ON) == 1
+
+
+async def test_turned_on_by_hand_just_before(standby: Watched, tv: FakeTv) -> None:
+    """The TV is asked before `powerOn` is sent, however it is shown."""
+    tv.switch(on=True)
+    await standby.clock.run(standby.coordinator.async_turn_on())
+    assert standby.count("powerControl", **ON) == 0
+    await standby.clock.advance(12)
+    assert standby.power() is TvPower.ON
+
+
+@pytest.mark.parametrize("on", [True, False])
+async def test_another_tv_is_sent_no_command(watched: Watched, tv: FakeTv, on: bool) -> None:
+    """One with the same certificate that took the address less than a poll ago."""
+    tv.switch(on=on)
+    await watched.start()
+    tv.device = device_answer(duid="uuid:other")
+    asked = len(tv.calls)
+    await fails(watched, watched.coordinator.async_turn_on(), "another_tv")
+    await fails(watched, watched.coordinator.async_turn_off(), "another_tv")
+    assert len(tv.calls) == asked
+
+
+async def test_silent_rest_delays_a_command_little(standby: Watched, tv: FakeTv) -> None:
+    """A TV whose REST is silent in standby is turned on all the same, a second later."""
+    tv.rest_script = [Reply(delay=1000)]
+    turning_on = asyncio.ensure_future(standby.coordinator.async_turn_on())
+    await standby.clock.advance(1.5)
+    assert standby.count("powerControl", **ON) == 1
     await standby.clock.run(turning_on)
     assert standby.power() is TvPower.ON
 
@@ -346,6 +410,31 @@ async def test_poll_does_not_undo_a_command(running: Watched, tv: FakeTv) -> Non
     assert polling.done()
     assert running.power() is TvPower.TURNING_ON
     await running.clock.run(turning_on)
+
+
+async def test_poll_that_began_before_a_command(standby: Watched, tv: FakeTv) -> None:
+    """Its first look says nothing about the state that the command has set since."""
+    tv.turns_on_after = 5
+    tv.rest_script = [Reply.json(tv.device)]
+    tv.rest_script[0].delay = 2
+    polling = asyncio.ensure_future(standby.coordinator.async_refresh())
+    await standby.clock.advance(0.1)
+    turning_on = asyncio.ensure_future(standby.coordinator.async_turn_on())
+    await standby.clock.advance(2)
+    assert polling.done()
+    assert standby.power() is TvPower.TURNING_ON
+    await standby.clock.run(turning_on)
+
+
+async def test_missed_polls_from_before_a_command(standby: Watched, tv: FakeTv) -> None:
+    """They do not count after it."""
+    tv.rest_reply = tv.ip_reply = Reply(error=refused())
+    await standby.poll()
+    tv.rest_reply = tv.ip_reply = None
+    await standby.clock.run(standby.coordinator.async_turn_on())
+    tv.rest_reply = tv.ip_reply = Reply(error=refused())
+    await standby.poll()
+    assert standby.power() is TvPower.ON
 
 
 async def test_two_at_once(running: Watched, tv: FakeTv) -> None:
@@ -432,8 +521,12 @@ async def test_turn_off_fails(running: Watched, tv: FakeTv) -> None:
 
 async def test_turn_off_into_silence(running: Watched, tv: FakeTv) -> None:
     """A TV that stops answering after `powerOff` is off."""
-    tv.script["powerControl"] = [SILENT] * 5
-    await running.clock.run(running.coordinator.async_turn_off())
+    tv.script["powerOff"] = [SILENT]
+    turning_off = asyncio.ensure_future(running.coordinator.async_turn_off())
+    await running.clock.advance(1)
+    tv.ip_reply = SILENT
+    await running.clock.run(turning_off)
+    assert running.count("powerControl", **OFF) == 1
     assert running.power() is TvPower.STANDBY
 
 
@@ -489,6 +582,13 @@ async def test_close_waits_for_the_command(standby: Watched, tv: FakeTv) -> None
     await fails(standby, turning_on, "interrupted")
 
 
+async def test_close_ends_the_confirmation(running: Watched) -> None:
+    """The coordinator ends it itself too."""
+    await running.clock.run(running.coordinator.async_set_volume(20))
+    await running.coordinator.async_close()
+    assert not [task for task in asyncio.all_tasks() if "confirmation" in task.get_name()]
+
+
 async def test_unload_sends_no_waiting_power_on(running: Watched, tv: FakeTv) -> None:
     """A `turn_on` that waits for the TV to turn off is given up, not sent, by an unload."""
     tv.turns_off_after = None
@@ -502,3 +602,13 @@ async def test_unload_sends_no_waiting_power_on(running: Watched, tv: FakeTv) ->
     await fails(running, turning_on, "interrupted")
     await running.clock.advance(30)
     assert running.count("powerControl", **ON) == 0
+
+
+async def test_unload_while_asking_who(standby: Watched, tv: FakeTv) -> None:
+    """A `turn_on` that had not got to its command yet sends none."""
+    tv.rest_script = [Reply(error=refused(), delay=0.5)]
+    turning_on = asyncio.ensure_future(standby.coordinator.async_turn_on())
+    await standby.clock.advance(0.1)
+    assert await standby.clock.run(standby.hass.config_entries.async_unload(standby.entry.entry_id))
+    await fails(standby, turning_on, "interrupted")
+    assert standby.count("powerControl", **ON) == 0

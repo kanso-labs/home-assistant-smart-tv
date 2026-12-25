@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Iterable
+from itertools import chain, repeat
 from typing import Any
 
 from homeassistant.components.remote import (
@@ -24,9 +25,15 @@ from .runtime import SmartTvConfigEntry
 # lock of their own.
 PARALLEL_UPDATES = 0
 
+# What Home Assistant's own form for the action offers. Another action waits until the
+# keys of this one are through.
+MOST_REPEATS = 255
+LONGEST_DELAY = 60
+
 # The names that Home Assistant's users know, and the TV's own for `remoteKeyControl`,
 # which are accepted too. Pressed on a Q70C: the four arrows, exit, home, menu and
-# return (V9 in docs/protocol.md). The others are a hypothesis, from issue #28.
+# return (V9 in docs/protocol.md). The others are a hypothesis, listed there
+# with their source.
 KEYS = {
     "KEY_0": "number0",
     "KEY_1": "number1",
@@ -101,12 +108,17 @@ class SmartTvRemote(SmartTvEntity, RemoteEntity):
         """Press keys, one after another; nothing at all if one of them does not exist."""
         if kwargs.get(ATTR_HOLD_SECS):
             raise not_valid("hold_not_possible")
-        keys = [_key(name) for name in command] * kwargs.get(ATTR_NUM_REPEATS, DEFAULT_NUM_REPEATS)
+        repeats = kwargs.get(ATTR_NUM_REPEATS, DEFAULT_NUM_REPEATS)
+        if repeats > MOST_REPEATS:
+            raise not_valid("too_many_repeats", most=str(MOST_REPEATS))
         delay = kwargs.get(ATTR_DELAY_SECS, DEFAULT_DELAY_SECS)
+        if not 0 <= delay <= LONGEST_DELAY:
+            raise not_valid("delay_not_possible", most=str(LONGEST_DELAY))
+        keys = [_key(name) for name in command]
         async with self._pressing:
-            for index, key in enumerate(keys):
+            for index, key in enumerate(chain.from_iterable(repeat(keys, repeats))):
                 if index:
-                    await asyncio.sleep(delay)
+                    await self.coordinator.async_pause(delay)
                 await self.coordinator.async_press_key(key)
 
 

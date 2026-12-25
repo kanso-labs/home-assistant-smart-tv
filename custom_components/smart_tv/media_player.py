@@ -6,7 +6,7 @@ from homeassistant.components.media_player import (
     MediaPlayerEntityFeature,
     MediaPlayerState,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import TvStateCoordinator
@@ -43,6 +43,26 @@ class SmartTvMediaPlayer(SmartTvEntity, MediaPlayerEntity):
         """Show the inputs as sources."""
         super().__init__(coordinator, "media_player")
         self._attr_source_list = list(INPUTS)
+        # Whether something else sets the volume, such as a receiver.
+        self._volume_is_elsewhere = False
+        self._look_at_the_output()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Take what the coordinator read."""
+        self._look_at_the_output()
+        super()._handle_coordinator_update()
+
+    def _look_at_the_output(self) -> None:
+        """See whether something else sets the volume, such as a receiver.
+
+        The TV then reports 0 all along, and refuses to set it and to mute. It takes
+        the steps (measured on the optical output: V7 and V20 in docs/protocol.md).
+        A TV that is off reports nothing, and what it had last still counts.
+        """
+        state = self.coordinator.data
+        if state.read_at is not None:
+            self._volume_is_elsewhere = state.volume == 0 and state.sound_output not in (None, TV_SPEAKERS)
 
     @property
     def state(self) -> MediaPlayerState | None:
@@ -63,16 +83,6 @@ class SmartTvMediaPlayer(SmartTvEntity, MediaPlayerEntity):
         if self._volume_is_elsewhere:
             return features
         return features | MediaPlayerEntityFeature.VOLUME_MUTE | MediaPlayerEntityFeature.VOLUME_SET
-
-    @property
-    def _volume_is_elsewhere(self) -> bool:
-        """Whether something else sets the volume, such as a receiver.
-
-        The TV then reports 0 all along, and refuses to set it and to mute. It takes
-        the steps (measured on the optical output: V7 and V20 in docs/protocol.md).
-        """
-        state = self.coordinator.data
-        return state.volume == 0 and state.sound_output not in (None, TV_SPEAKERS)
 
     @property
     def volume_level(self) -> float | None:

@@ -358,6 +358,12 @@ follow these rules:
   input switch and a lasting refusal of absolute volume on optical). -32601 is
   not remembered either (see IP Control).
 
+**Hypothesis:** `powerOn` is harmless on a TV that is on. Section 10.6 of the
+plan (issue #29) calls it idempotent, and no capture here has it sent to a TV
+that was already on. The integration asks the TV first, and sends `powerOn` to
+one that may be on only when neither interface answers. To check in the first
+supervised run.
+
 Whether power-on works after a whole night in standby, with and without the fork
 polling, stays open: Rodrigo will run it another day (V1's other half). Whether
 the standby probe must become a deliberate keep-alive depends on that night.
@@ -459,6 +465,13 @@ TV Plus, which is set as the TV's default channel (seen).
 `session-2026-12-24-writes.json`, `took`). Seen: Smart Hub opened, the focus
 moved, the screen went back, the settings menu opened and everything closed. No
 power, channel, enter or OK key was sent.
+
+**Hypothesis: the other 27 names.** Nobody has pressed them on the Q70C. They
+come from issue #28, which has them from the fork's reference, and stay a
+hypothesis until each has been pressed and seen: `power`, `enter`, `play`,
+`pause`, `stop`, `fastforward`, `rewind`, `number0` to `number9`, `dash`,
+`caption`, `red`, `green`, `yellow`, `blue`, `channelUp`, `channelDn`,
+`volumeUp` and `volumeDn`.
 
 ### V19: what is on screen after a power-on
 
