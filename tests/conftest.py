@@ -5,13 +5,16 @@ from collections.abc import AsyncGenerator
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_ACCESS_TOKEN, CONF_HOST, CONF_MAC, CONF_MODEL, CONF_MODEL_ID
+from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.smart_tv.const import CONF_FINGERPRINT, CONF_FIRMWARE, DOMAIN
 from tests.fakes.clock import Clock
 from tests.fakes.fake_tv import FINGERPRINT, HOST, MAC, TOKEN, UUID, FakeTv
+from tests.watched import Watched
 
 
 @pytest.fixture
@@ -52,3 +55,14 @@ def entry() -> MockConfigEntry:
             CONF_MODEL_ID: "23_FAKE_QTV",
         },
     )
+
+
+@pytest.fixture
+async def watched(
+    hass: HomeAssistant, clock: Clock, network: FakeTv, entry: MockConfigEntry
+) -> AsyncGenerator[Watched]:
+    """The TV, set up, with somebody watching: a poll only runs while there is a listener."""
+    tv = Watched(hass, clock, network, entry)
+    yield tv
+    if entry.state is ConfigEntryState.LOADED:
+        await clock.run(hass.config_entries.async_unload(entry.entry_id))

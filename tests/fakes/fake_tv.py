@@ -140,10 +140,34 @@ class FakeTv:
     # again: an error object, or a whole reply.
     script: dict[str, list[Json | Reply]] = field(default_factory=dict)
 
+    # How long the TV takes to do what `powerOn` and `powerOff` ask; None: for ever.
+    turns_on_after: float | None = 0
+    turns_off_after: float | None = 0
+    # Set for a TV that turns on without answering `powerOn`, and is gone from the
+    # network this long meanwhile, as the Q70C does.
+    restarts_for: float | None = None
+
     requests: list[Request] = field(default_factory=list)
     # Every IP Control call that reached the TV: the method and its parameters.
     calls: list[tuple[str, Json]] = field(default_factory=list)
     _busy: bool = False
+    _switches: list[tuple[float, bool]] = field(default_factory=list)
+    _away_until: float = 0
+
+    def switch(self, *, on: bool, after: float | None = 0) -> None:
+        """Turn the TV on or off, as its own remote would, now or later."""
+        if after:
+            self._switches.append((asyncio.get_running_loop().time() + after, on))
+        elif after is not None:
+            self.power = "powerOn" if on else "powerOff"
+            self.device["device"]["PowerState"] = "on" if on else "standby"
+
+    def _catch_up(self) -> None:
+        """Do what was to happen by now."""
+        now = asyncio.get_running_loop().time()
+        for switch in [switch for switch in self._switches if switch[0] <= now]:
+            self._switches.remove(switch)
+            self.switch(on=switch[1])
 
     def session(self) -> aiohttp.ClientSession:
         """A session whose every request this TV answers."""
@@ -164,6 +188,9 @@ class FakeTv:
         request = Request(method, URL(url), dict(headers or {}), data, options)
         self.requests.append(request)
         await asyncio.sleep(0)
+        self._catch_up()
+        if asyncio.get_running_loop().time() < self._away_until:
+            raise refused()
         async with asyncio.timeout(options["timeout"].total):
             reply = await self.handler(request)(request)
         if reply.error is not None:
@@ -229,6 +256,11 @@ class FakeTv:
             return self._envelope(call, result={"AccessToken": self.next_token})
         if token not in self.tokens:
             return self._envelope(call, error=UNAUTHORIZED)
+        if params.get("power") == "powerOn" and self.restarts_for is not None:
+            self._away_until = asyncio.get_running_loop().time() + self.restarts_for
+            self.switch(on=True)
+            await asyncio.sleep(1000)
+        self._catch_up()
         return self._envelope(call, **self._perform(method, params))
 
     def _envelope(self, call: Json, **answer: Any) -> Reply:
@@ -238,8 +270,11 @@ class FakeTv:
     def _perform(self, method: str, params: Json) -> Json:
         """Do what a method does, and return the result or the error."""
         if method == "powerControl":
-            self.power = params.get("power", self.power)
-            return {"result": {"power": self.power}}
+            power = params.get("power")
+            if power is not None:
+                on = power == "powerOn"
+                self.switch(on=on, after=self.turns_on_after if on else self.turns_off_after)
+            return {"result": {"power": power or self.power}}
         if method == "getTVStates":
             return {"result": self.states}
         if method == "getDeviceInformation":

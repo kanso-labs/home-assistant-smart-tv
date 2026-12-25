@@ -50,8 +50,47 @@
     "another_tv": {
       "message": "Outra TV responde neste endereço."
     },
+    "certificate_changed": {
+      "message": "A TV apresenta um certificado diferente do que tinha quando foi configurada, então nada foi enviado a ela."
+    },
+    "no_answer": {
+      "message": "A TV não respondeu. O que foi pedido pode ter acontecido ou não."
+    },
+    "no_connection": {
+      "message": "O Home Assistant não conseguiu se conectar à TV. Verifique se a TV está na tomada e na rede, e se Ligar com o celular e Remoto IP estão ativados em Configurações > Todas as configurações > Conexão > Rede > Configurações avançadas."
+    },
     "not_recognized": {
       "message": "Não foi possível reconhecer como a TV o que responde neste endereço."
+    },
+    "not_supported": {
+      "message": "Esta TV não oferece isso."
+    },
+    "refused": {
+      "message": "A TV recusou. Talvez ela não permita isso neste momento."
+    },
+    "strange_answer": {
+      "message": "A TV deu uma resposta que não foi possível entender."
+    },
+    "token_rejected": {
+      "message": "A TV não aceita mais o token de acesso do Home Assistant."
+    },
+    "turn_off_failed": {
+      "message": "A TV não desligou."
+    },
+    "turn_on_failed": {
+      "message": "A TV não ligou."
+    },
+    "turn_on_no_answer": {
+      "message": "A TV recebeu o pedido para ligar e não respondeu mais."
+    },
+    "tv_is_off": {
+      "message": "A TV está desligada."
+    },
+    "tv_is_starting": {
+      "message": "A TV ainda está ligando."
+    },
+    "value_not_accepted": {
+      "message": "A TV não aceita este valor."
     }
   }
 }

@@ -50,8 +50,47 @@
     "another_tv": {
       "message": "Another TV answers at this address."
     },
+    "certificate_changed": {
+      "message": "The TV presents another certificate than the one it was set up with, so nothing was sent to it."
+    },
+    "no_answer": {
+      "message": "The TV did not answer. What was asked of it may or may not have happened."
+    },
+    "no_connection": {
+      "message": "Home Assistant could not connect to the TV. Check that the TV is plugged in and on the network, and that Power On with Mobile and IP Remote are turned on in Settings > All Settings > Connection > Network > Expert Settings."
+    },
     "not_recognized": {
       "message": "What answers at this address could not be recognized as the TV."
+    },
+    "not_supported": {
+      "message": "This TV does not support that."
+    },
+    "refused": {
+      "message": "The TV refused. It may not allow this at the moment."
+    },
+    "strange_answer": {
+      "message": "The TV gave an answer that could not be understood."
+    },
+    "token_rejected": {
+      "message": "The TV no longer accepts the access token of Home Assistant."
+    },
+    "turn_off_failed": {
+      "message": "The TV did not turn off."
+    },
+    "turn_on_failed": {
+      "message": "The TV did not turn on."
+    },
+    "turn_on_no_answer": {
+      "message": "The TV was asked to turn on, and has not answered since."
+    },
+    "tv_is_off": {
+      "message": "The TV is off."
+    },
+    "tv_is_starting": {
+      "message": "The TV is still starting."
+    },
+    "value_not_accepted": {
+      "message": "The TV does not accept this value."
     }
   }
 }

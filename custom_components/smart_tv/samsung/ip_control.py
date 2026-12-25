@@ -8,6 +8,7 @@ queue. That queue is also what lets a command overtake the reads of the poll.
 import asyncio
 import json
 import logging
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum, IntEnum
@@ -150,6 +151,15 @@ class IpControlClient:
         self._starting_until = 0.0
         self._stopped_by: TokenRejectedError | TvCertificateError | None = None
         self._logged_params: set[str] = set()
+        # Whether the last request got an answer to our token, and when it was sent;
+        # None and minus infinity before the first one.
+        self.answers: bool | None = None
+        self.asked_at = -math.inf
+
+    @property
+    def fault(self) -> TokenRejectedError | TvCertificateError | None:
+        """Why nothing is sent any more, if that is so."""
+        return self._stopped_by
 
     # What the TV can be asked.
 
@@ -312,7 +322,7 @@ class IpControlClient:
             raise TvPausedError
         request_id = self._next_id
         self._next_id += 1
-        started = clock()
+        started = self.asked_at = clock()
         try:
             answer = await exchange(
                 self._session,
@@ -324,17 +334,21 @@ class IpControlClient:
                 fingerprint=self._fingerprint,
             )
         except TvConnectionError as err:
+            self.answers = False
             if clock() - started >= SILENCE and clock() >= self._starting_until:
                 self._paused_until = clock() + PAUSE
             _LOGGER.debug("%s failed: %s", job.method, err)
             raise
         except TvCertificateError as err:
+            self.answers = False
             self._stopped_by = err
             raise
         self._paused_until = 0.0
+        self.answers = True
         try:
             return self._result(answer, request_id, job.method)
         except TokenRejectedError as err:
+            self.answers = False
             self._stopped_by = err
             raise
 

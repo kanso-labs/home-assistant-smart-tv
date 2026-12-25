@@ -7,8 +7,7 @@ after a jump of ten seconds a timer of one second fires at every step.
 """
 
 import asyncio
-from collections.abc import Coroutine
-from typing import Any
+from collections.abc import Awaitable
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.util.async_ import get_scheduled_timer_handles
@@ -56,7 +55,7 @@ class Clock:
         self._move(target)
         await self.settle()
 
-    async def run[T](self, work: Coroutine[Any, Any, T]) -> T:
+    async def run[T](self, work: Awaitable[T]) -> T:
         """Run something to its end, letting pass whatever time it needs."""
         task = asyncio.ensure_future(work)
         await self.settle()
