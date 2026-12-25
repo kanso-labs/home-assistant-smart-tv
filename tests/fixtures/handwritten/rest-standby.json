@@ -1,0 +1,10 @@
+{
+  "device": {
+    "OS": "Tizen",
+    "PowerState": "standby",
+    "duid": "uuid:00000000-0000-4000-8000-000000000013",
+    "name": "TV in standby"
+  },
+  "type": "Samsung SmartTV",
+  "version": "2.0.25"
+}
