@@ -143,7 +143,7 @@ class FakeTv:
     # Set to answer every IP Control request with this instead.
     ip_reply: Reply | None = None
     # What a method does the next times it is called, in order, before it is itself
-    # again: an error object, or a whole reply.
+    # again: an error object, or a whole reply. Also by `powerOn` and `powerOff`.
     script: dict[str, list[Json | Reply]] = field(default_factory=dict)
 
     # How long the TV takes to do what `powerOn` and `powerOff` ask; None: for ever.
@@ -219,7 +219,9 @@ class FakeTv:
 
     async def _rest(self, request: Request) -> Reply:
         if self.rest_script:
-            return self.rest_script.pop(0)
+            reply = self.rest_script.pop(0)
+            await asyncio.sleep(reply.delay)
+            return reply
         if self.rest_reply is not None:
             return self.rest_reply
         if request.url.path == "/api/v2/":
@@ -258,8 +260,12 @@ class FakeTv:
         self.calls.append((method, params))
 
         reply = self.ip_reply
-        if reply is None and self.script.get(method):
-            step = self.script[method].pop(0)
+        # `powerControl` reads and writes. Its writes can be scripted apart, by value.
+        name = str(params.get("power"))
+        if not self.script.get(name):
+            name = method
+        if reply is None and self.script.get(name):
+            step = self.script[name].pop(0)
             reply = step if isinstance(step, Reply) else self._envelope(call, error=step)
         if reply is not None:
             await asyncio.sleep(reply.delay or self.latency)
