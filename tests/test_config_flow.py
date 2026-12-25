@@ -203,6 +203,20 @@ async def test_tv_goes_away_before_pairing(hass: HomeAssistant, clock: Clock, ne
     assert form_error(await submit(hass, clock, result, NO_TOKEN)) == "connection_lost"
 
 
+@pytest.mark.parametrize("typed", [NO_TOKEN, {"existing_token": {CONF_ACCESS_TOKEN: TOKEN}}], ids=["pair", "token"])
+async def test_another_tv_takes_the_address(
+    hass: HomeAssistant, clock: Clock, network: FakeTv, typed: dict[str, Any]
+) -> None:
+    """While the form was open: that TV gets no token and no prompt, and the flow ends."""
+    result = await start(hass, clock)
+    network.device = device_answer(duid="uuid:other")
+    network.fingerprint = bytes(32)
+    result = await submit(hass, clock, result, typed)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "another_tv"
+    assert network.calls == []
+
+
 @pytest.mark.parametrize(
     ("step", "error"),
     [
@@ -370,6 +384,7 @@ async def test_other_integrations_are_named(hass: HomeAssistant, clock: Clock, n
         ("mqtt", {"connections": {(dr.CONNECTION_NETWORK_MAC, MAC)}}),
         ("upnp", {"identifiers": {("upnp", f"uuid:{UUID}")}}),
         ("hue", {"identifiers": {("hue", 12345)}}),
+        ("zha", {"identifiers": {("lonely",)}}),
     ]:
         other = MockConfigEntry(domain=domain)
         other.add_to_hass(hass)
