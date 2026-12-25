@@ -31,6 +31,7 @@ from .errors import (
     TvResponseError,
 )
 from .models import DeviceInformation, PowerState, TvStates, power_from_result
+from .traffic import MethodRecord, Traffic, now
 from .transport import Answer, exchange
 
 _LOGGER = logging.getLogger(__name__)
@@ -159,6 +160,13 @@ class IpControlClient:
         # None and minus infinity before the first one.
         self.answers: bool | None = None
         self.asked_at = -math.inf
+        # For the diagnostics: the reads that another one answered, how often the
+        # background reads were paused, and what each method last said.
+        self.traffic = Traffic(port)
+        self.merged_reads = 0
+        self.pauses = 0
+        self.methods: dict[str, MethodRecord] = {}
+        self.last_answers: dict[str, Mapping[str, Any]] = {}
 
     @property
     def fault(self) -> TokenRejectedError | TvCertificateError | None:
@@ -169,6 +177,11 @@ class IpControlClient:
     def is_starting(self) -> bool:
         """Whether a `powerOn` was sent that the TV may still be busy with."""
         return asyncio.get_running_loop().time() < self._starting_until
+
+    @property
+    def is_paused(self) -> bool:
+        """Whether background reads wait, because the TV went silent."""
+        return asyncio.get_running_loop().time() < self._paused_until
 
     def end_starting(self) -> None:
         """Say that the TV is ready, or did not turn on: its silence counts again."""
@@ -263,6 +276,7 @@ class IpControlClient:
         result = await self._submit(method, {}, priority, limit)
         if not isinstance(result, dict):
             raise TvResponseError("The TV's answer holds no values")
+        self.last_answers[method] = result
         return result
 
     async def _write(self, method: str, **params: Any) -> None:
@@ -296,6 +310,7 @@ class IpControlClient:
             self._shared.clear()
             return None
         if (job := self._shared.get(method)) is not None:
+            self.merged_reads += 1
             job.priority = min(job.priority, priority)
             job.timeout = max(job.timeout, limit)
         return job
@@ -335,9 +350,24 @@ class IpControlClient:
             raise TvCertificateError(self._stopped_by.fingerprint)
         if self._stopped_by is not None:
             raise TokenRejectedError(job.method, self._stopped_by.code)
-        clock = asyncio.get_running_loop().time
-        if job.priority is Priority.BACKGROUND and clock() < self._paused_until:
+        if job.priority is Priority.BACKGROUND and self.is_paused:
             raise TvPausedError
+        record = self.methods.setdefault(job.method, MethodRecord())
+        with self.traffic.request():
+            try:
+                result = await self._exchange(job)
+            except CommandError as err:
+                record.last_error = err.code
+                record.last_error_at = now()
+                if isinstance(err, NotSupportedError):
+                    record.supported = False
+                raise
+        record.supported = True
+        return result
+
+    async def _exchange(self, job: _Job) -> Any:
+        """Send one request, and learn from what becomes of it."""
+        clock = asyncio.get_running_loop().time
         request_id = self._next_id
         self._next_id += 1
         started = self.asked_at = clock()
@@ -362,6 +392,7 @@ class IpControlClient:
                 self.end_starting()
             if clock() - started >= SILENCE and clock() >= self._starting_until:
                 self._paused_until = clock() + PAUSE
+                self.pauses += 1
             _LOGGER.debug("%s failed: %s", job.method, err)
             raise
         except TvResponseError:

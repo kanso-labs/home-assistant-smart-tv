@@ -84,6 +84,14 @@ its expected result; tick it with the kind of evidence it rests on, as
 - [ ] The device shows the model, the model ID, the firmware and the MAC address
       that the TV's own menu shows.
 
+## Diagnostics
+
+- [ ] The file downloaded from the entry's menu holds what the TV last answered,
+      and lists by domain every other integration that is set up for this TV.
+- [ ] Searched for the token, the certificate's fingerprint, the TV's address,
+      MAC address, UUID, serial number and name, and the address in
+      `developerIP`, it holds none of them.
+
 ## Translations
 
 - [ ] With the profile in Portuguese, no English text appears in the flow or the

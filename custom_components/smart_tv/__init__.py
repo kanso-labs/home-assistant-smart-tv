@@ -35,8 +35,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartTvConfigEntry) -> b
             stop_listening()
 
     entry.async_on_unload(async_stop_listening)
-    await runtime.coordinator.async_config_entry_first_refresh()
+    # Before the first refresh too, so that the diagnostics can say why it failed.
     entry.runtime_data = runtime
+    await runtime.coordinator.async_config_entry_first_refresh()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
