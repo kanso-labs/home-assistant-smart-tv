@@ -1,0 +1,84 @@
+"""One HTTP exchange with the TV, with every failure turned into our own errors."""
+
+import json
+from dataclasses import dataclass
+from typing import Any
+
+import aiohttp
+from yarl import URL
+
+from .errors import TvConnectionError, TvRefusedError, TvResponseError, TvTimeoutError
+
+# The largest answer seen on a real TV is under 2 KiB. Anything near this limit
+# is not a TV's answer, and is not worth the memory.
+MAX_BODY = 64 * 1024
+
+# How long the connection itself may take: at most this, and always less than the
+# whole exchange. Were they equal, aiohttp would report a connection that was never
+# made as an answer that never came.
+CONNECT_TIMEOUT = 3.0
+CONNECT_SHARE = 0.8
+
+
+@dataclass(frozen=True, slots=True)
+class Answer:
+    """An HTTP answer, read to its end."""
+
+    status: int
+    body: bytes
+
+    def json_object(self) -> dict[str, Any]:
+        """The body as a JSON object, which is all a TV ever answers with."""
+        try:
+            value = json.loads(self.body)
+        except ValueError, RecursionError:
+            # Without a cause: the JSON error quotes what the TV sent.
+            raise TvResponseError("The TV's answer is not JSON") from None
+        if not isinstance(value, dict):
+            raise TvResponseError("The TV's answer is not a JSON object")
+        return value
+
+
+async def exchange(
+    session: aiohttp.ClientSession,
+    method: str,
+    url: URL,
+    *,
+    timeout: float,  # noqa: ASYNC109 (aiohttp enforces it, and tells connecting from waiting)
+    headers: dict[str, str] | None = None,
+    body: bytes | None = None,
+) -> Answer:
+    """Send one request and read its answer, or raise one of our errors.
+
+    A redirect is never followed: no TV has a reason to send one, and the request
+    may carry a token.
+    """
+    limits = aiohttp.ClientTimeout(total=timeout, connect=min(CONNECT_TIMEOUT, timeout * CONNECT_SHARE))
+    try:
+        async with session.request(
+            method, url, data=body, headers=headers, timeout=limits, allow_redirects=False
+        ) as response:
+            return Answer(response.status, await _read(response.content))
+    except aiohttp.ConnectionTimeoutError as err:
+        raise TvTimeoutError(sent=False) from err
+    except TimeoutError as err:
+        raise TvTimeoutError(sent=True) from err
+    except aiohttp.ClientConnectorError as err:
+        if isinstance(err.os_error, ConnectionRefusedError):
+            raise TvRefusedError from err
+        raise TvConnectionError("The TV could not be reached", sent=False) from err
+    except aiohttp.ClientResponseError:
+        # Not HTTP. Without a cause, again: this one quotes what the TV sent.
+        raise TvResponseError("The TV's answer is not HTTP") from None
+    except (aiohttp.ClientError, OSError) as err:
+        raise TvConnectionError("The connection to the TV broke off", sent=True) from err
+
+
+async def _read(stream: aiohttp.StreamReader) -> bytes:
+    """Read a body to its end, and give up on one that is too large."""
+    body = bytearray()
+    while chunk := await stream.readany():
+        body += chunk
+        if len(body) > MAX_BODY:
+            raise TvResponseError("The TV's answer is too large")
+    return bytes(body)

@@ -1,0 +1,11 @@
+{
+  "device": {
+    "OS": "Tizen",
+    "duid": "uuid:00000000-0000-4000-8000-000000000011",
+    "model": "16_FAKE_UHD",
+    "modelName": "UN55FAKE16",
+    "name": "Old TV"
+  },
+  "type": "Samsung SmartTV",
+  "version": "2.0.25"
+}
