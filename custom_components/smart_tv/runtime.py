@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from aiohttp import ClientSession
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ACCESS_TOKEN, CONF_HOST
 from homeassistant.core import HomeAssistant
@@ -10,6 +11,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .const import CONF_FINGERPRINT
 from .samsung.ip_control import IpControlClient
 from .samsung.rest import RestClient
+from .session import create_ip_control_session
 
 type SmartTvConfigEntry = ConfigEntry[SmartTvRuntime]
 
@@ -20,24 +22,25 @@ class SmartTvRuntime:
 
     rest: RestClient
     ip_control: IpControlClient
+    ip_control_session: ClientSession
 
     async def async_close(self) -> None:
         """End every conversation."""
         await self.ip_control.close()
+        await self.ip_control_session.close()
 
 
 def create_runtime(hass: HomeAssistant, entry: SmartTvConfigEntry) -> SmartTvRuntime:
-    """Build the clients for a config entry, on Home Assistant's own session."""
-    # The TV's certificate is its own, so no authority can vouch for it. IP Control
-    # accepts only the one whose fingerprint was stored at setup.
-    session = async_get_clientsession(hass, verify_ssl=False)
+    """Build the clients for a config entry."""
+    session = create_ip_control_session(hass)
     host = entry.data[CONF_HOST]
     return SmartTvRuntime(
-        rest=RestClient(session, host),
+        rest=RestClient(async_get_clientsession(hass), host),
         ip_control=IpControlClient(
             session,
             host,
             fingerprint=bytes.fromhex(entry.data[CONF_FINGERPRINT]),
             token=entry.data[CONF_ACCESS_TOKEN],
         ),
+        ip_control_session=session,
     )

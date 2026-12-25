@@ -1,6 +1,10 @@
 """The config flow for Smart TV: find the TV by its address, then pair with it."""
 
 import asyncio
+import logging
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager, suppress
+from ipaddress import ip_address
 from typing import Any
 
 import probatio
@@ -26,6 +30,9 @@ from .samsung.errors import (
 from .samsung.ip_control import IpControlClient, read_fingerprint
 from .samsung.models import DeviceInfo, PowerState
 from .samsung.rest import RestClient
+from .session import create_ip_control_session
+
+_LOGGER = logging.getLogger(__name__)
 
 SECTION_TOKEN = "existing_token"
 
@@ -122,11 +129,19 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
             self._error = "no_free_token"
         except TvRefusedError:
             self._error = "ip_remote_disabled"
-        except TvTimeoutError, CommandError:
-            # Nobody answered the prompt, or somebody said no.
+        except CommandError:
+            # Somebody said no.
             self._error = "prompt_not_accepted"
+        except TvTimeoutError as err:
+            # Nobody answered the prompt, unless there was none.
+            self._error = "prompt_not_accepted" if err.sent else "connection_lost"
         except SmartTvError:
             self._error = "connection_lost"
+        except Exception:
+            # It has to end here: the interface would call this step again, and put
+            # a second prompt on the screen.
+            _LOGGER.exception("Unexpected error while pairing")
+            self._error = "unknown"
         else:
             return self.async_show_progress_done(next_step_id="finish")
         return self.async_show_progress_done(next_step_id="ip_control")
@@ -135,18 +150,17 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
         """Create the entry, with what the TV says about itself."""
         assert self._device is not None
         assert self._token is not None
-        client = self._client(self._token)
         firmware = None
-        for attempt in range(ATTEMPTS):
-            if attempt:
-                await asyncio.sleep(ATTEMPT_DELAY)
-            try:
-                firmware = (await client.read_device_information()).firmware
-            except SmartTvError:
-                # Not worth another prompt: the firmware can be read later.
-                continue
-            break
-        await client.close()
+        async with self._client(self._token) as client:
+            for attempt in range(ATTEMPTS):
+                if attempt:
+                    await asyncio.sleep(ATTEMPT_DELAY)
+                try:
+                    firmware = (await client.read_device_information()).firmware
+                except SmartTvError:
+                    # Not worth another prompt: the firmware can be read later.
+                    continue
+                break
         return self.async_create_entry(
             title=self._name or self._device.name or "Smart TV",
             data={
@@ -162,7 +176,7 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _async_read_device(self) -> DeviceInfo:
         """Read who is at the address, more than once if need be."""
-        client = RestClient(async_get_clientsession(self.hass, verify_ssl=False), self._host)
+        client = RestClient(async_get_clientsession(self.hass), self._host)
         for _ in range(ATTEMPTS - 1):
             try:
                 return await client.read_device()
@@ -183,7 +197,8 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _async_read_certificate(self) -> str | None:
         """Learn the certificate that the token will be bound to; otherwise, what is wrong."""
         try:
-            self._fingerprint = await read_fingerprint(async_get_clientsession(self.hass, verify_ssl=False), self._host)
+            async with create_ip_control_session(self.hass) as session:
+                self._fingerprint = await read_fingerprint(session, self._host)
         except TvRefusedError:
             return "ip_remote_disabled"
         except SmartTvError:
@@ -194,35 +209,39 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
         """Try a token with one read, which shows no prompt; otherwise, what is wrong."""
         if (error := await self._async_read_certificate()) is not None:
             return error
-        client = self._client(token)
         try:
-            await client.read_power()
+            async with self._client(token) as client:
+                await client.read_power()
         except TokenRejectedError:
             return "token_rejected"
+        except CommandError:
+            return "tv_refused"
         except SmartTvError:
             return "connection_lost"
-        finally:
-            await client.close()
         self._token = token
         return None
 
     async def _async_pair(self) -> str:
         """Put the prompt on the screen, once, and wait for the answer."""
-        client = self._client(None)
-        try:
+        async with self._client(None) as client:
             return await client.pair()
-        finally:
-            await client.close()
 
-    def _client(self, token: str | None) -> IpControlClient:
-        session = async_get_clientsession(self.hass, verify_ssl=False)
-        return IpControlClient(session, self._host, fingerprint=self._fingerprint, token=token)
+    @asynccontextmanager
+    async def _client(self, token: str | None) -> AsyncGenerator[IpControlClient]:
+        """Talk to the TV for as long as the block lasts."""
+        async with create_ip_control_session(self.hass) as session:
+            client = IpControlClient(session, self._host, fingerprint=self._fingerprint, token=token)
+            try:
+                yield client
+            finally:
+                await client.close()
 
 
 def _host_in(text: str) -> str:
-    """The host in what was typed, which may be a whole URL."""
+    """The host in what was typed, which may be a whole URL, or have a port."""
     text = text.strip()
-    try:
-        return (URL(text).host if "://" in text else text) or text
-    except ValueError:
-        return text
+    with suppress(ValueError):
+        return str(ip_address(text))
+    with suppress(ValueError):
+        return URL(text if "://" in text else f"http://{text}").host or text
+    return text

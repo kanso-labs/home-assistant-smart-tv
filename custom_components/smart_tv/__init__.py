@@ -11,6 +11,8 @@ from .samsung.errors import TvConnectionError, TvResponseError
 async def async_setup_entry(hass: HomeAssistant, entry: SmartTvConfigEntry) -> bool:
     """Set up a TV from its config entry."""
     runtime = create_runtime(hass, entry)
+    # Before anything that can fail: a setup that does not finish calls it too.
+    entry.async_on_unload(runtime.async_close)
     try:
         device = await runtime.rest.read_device()
     except TvConnectionError:
@@ -27,6 +29,5 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartTvConfigEntry) -> b
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: SmartTvConfigEntry) -> bool:
-    """Unload a TV's config entry."""
-    await entry.runtime_data.async_close()
+    """Unload a TV's config entry. What it holds is closed by its unload callback."""
     return True

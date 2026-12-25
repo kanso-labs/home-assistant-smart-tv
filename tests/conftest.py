@@ -2,12 +2,13 @@
 
 import asyncio
 from collections.abc import AsyncGenerator
+from typing import Any
 
+import aiohttp
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import CONF_ACCESS_TOKEN, CONF_HOST, CONF_MAC, CONF_MODEL, CONF_MODEL_ID
 from pytest_homeassistant.common import MockConfigEntry
-from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.smart_tv.const import CONF_FINGERPRINT, CONF_FIRMWARE, DOMAIN
 from tests.fakes.clock import Clock
@@ -29,9 +30,13 @@ async def clock(freezer: FrozenDateTimeFactory) -> AsyncGenerator[Clock]:
 
 
 @pytest.fixture
-def network(aioclient_mock: AiohttpClientMocker, tv: FakeTv) -> FakeTv:
-    """The TV, at the other end of every session Home Assistant hands out."""
-    aioclient_mock.match_request = tv.request  # type: ignore[method-assign]
+def network(monkeypatch: pytest.MonkeyPatch, tv: FakeTv) -> FakeTv:
+    """The TV, at the other end of every session: Home Assistant's, and our own."""
+
+    async def request(_: aiohttp.ClientSession, *args: Any, **options: Any) -> aiohttp.ClientResponse:
+        return await tv.request(*args, **options)
+
+    monkeypatch.setattr(aiohttp.ClientSession, "_request", request)
     return tv
 
 
