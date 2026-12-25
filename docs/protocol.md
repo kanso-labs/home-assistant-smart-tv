@@ -77,10 +77,11 @@ A reading with no fixture says so where it is used, with its source.
 
 **Correction.** Until 2026-12-25 the sanitizer took `device.TokenAuthSupport` in
 the REST answer for a token, because of its name, and wrote `REDACTED-TOKEN`. It
-now keeps a key ending in `support` whose value is only `"true"` or `"false"`.
-The `<state>-rest.json` fixtures were corrected by hand to `"true"`, the value
-`TokenAuthSupport` has in `isSupport` in the same file (and in the unsanitized
-standby capture of 2026-12-23), without contacting the TV again.
+now keeps a key ending in `support` or `supported` whose value is only `"true"`
+or `"false"`. The `<state>-rest.json` fixtures were corrected by hand to
+`"true"`, the value `TokenAuthSupport` has in `isSupport` in the same file (and
+in the unsanitized standby capture of 2026-12-23), without contacting the TV
+again.
 
 `tests/test_fixtures.py` checks that each fixture parses, is named by the scheme
 above, and holds only the fake UUID, serial number, token and addresses.
@@ -301,8 +302,9 @@ and 01:24:43 on 2026-12-24, and rounds A and C. Two of them were answered
 
 1. **How long the TV had been on before the power-off.** It fits all five on its
    own: before the three unanswered ones the TV had been on for under two
-   minutes (about 1 min 45 s, about 50 s and 41 s), and before the two answered
-   ones for at least 22 minutes (01:09:44) and about seven hours (A).
+   minutes (about 1 min 45 s; about 1 min 50 s from the command, or 50 s from
+   the services' return; and 41 s), and before the two answered ones for at
+   least 22 minutes (01:09:44) and about seven hours (A).
 2. **How the TV was turned off.** All three unanswered ones followed a network
    `powerOff`, and round A followed a power-off with the remote. But 01:09:44
    was answered after a network `powerOff` too, so this cause fits only with an
@@ -328,12 +330,16 @@ follow these rules:
   `getTVStates`**, which answers in standby too. Once the TV reads on, wait for
   a good `getTVStates` before reading the rest.
 - **The power-on window** starts when `powerOn` is sent and lasts 90 s: the
-  longest outage measured is 72 s (REST in round C), plus a margin.
+  longest outage measured is 72 s (REST in round C), plus a margin. It closes
+  early once `powerControl` or REST reads on and a `getTVStates` is good.
 - **Inside the window:**
   - a timed-out or dropped `powerOn` means "probably on", not a failure;
   - -32002 on a read means "retry";
-  - the circuit breaker does not open, and the entity stays available, shown as
-    turning on;
+  - the circuit breaker does not open, and the entity stays available. Home
+    Assistant's media player has no turning-on state, so it keeps showing off
+    until the TV reads on;
+  - a write (volume, mute, input) is refused at once with "The TV is still
+    starting"; nothing is queued;
   - a second turn-on is dropped, not queued: what a second `powerOn` does to a
     TV whose services are restarting is untested;
   - the IP Control sensor may go off, since the port does refuse connections.
@@ -341,10 +347,13 @@ follow these rules:
   - if the TV reads off, report that the power-on failed;
   - if it is still unreachable, mark the TV unavailable;
   - in both cases a new turn-on is allowed.
-- **Outside the window and an input change,** -32002 is a refusal: report it to
-  the user, and never remember it (the same code answers a transient read during
-  an input switch and a lasting refusal of absolute volume on optical). -32601
-  is not remembered either (see IP Control).
+- **After an input change,** a read that gets -32002 is retried for up to 5 s,
+  then treated as a refusal (one refused read was seen a few seconds after a
+  switch).
+- **Outside the window and those 5 s,** -32002 is a refusal: report it to the
+  user, and never remember it (the same code answers a transient read during an
+  input switch and a lasting refusal of absolute volume on optical). -32601 is
+  not remembered either (see IP Control).
 
 Whether power-on works after a whole night in standby, with and without the fork
 polling, stays open: Rodrigo will run it another day (V1's other half). Whether

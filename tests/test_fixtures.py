@@ -18,10 +18,7 @@ import pytest
 
 FIXTURES = Path(__file__).parent / "fixtures" / "q70c"
 FILES = sorted(FIXTURES.glob("*"))
-NAME = re.compile(
-    r"^(standby|home|app|hdmi|hdr)-[A-Za-z]+\.json$"
-    r"|^session-\d{4}-\d{2}-\d{2}-[a-z]+(-[a-z]+)*\.json$"
-)
+NAME = re.compile(r"^(?:(?:standby|home|app|hdmi|hdr)-[A-Za-z]+|session-\d{4}-\d{2}-\d{2}-[a-z]+(?:-[a-z]+)*)\.json$")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
 FAKE_UUID = re.compile(r"^00000000-0000-4000-8000-\d{12}$")
 DOTTED_QUAD = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?![\d.])")
