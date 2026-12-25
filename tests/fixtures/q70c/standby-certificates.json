@@ -1,0 +1,13 @@
+{
+  "captured": "2026-12-23T17:49:41+00:00",
+  "ports": {
+    "1516": {
+      "changed": false,
+      "first_seen": true
+    },
+    "8002": {
+      "changed": false,
+      "first_seen": true
+    }
+  }
+}

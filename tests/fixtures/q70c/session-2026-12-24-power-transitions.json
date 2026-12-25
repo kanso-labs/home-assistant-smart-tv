@@ -1,0 +1,745 @@
+{
+  "captured": "2026-12-24",
+  "note": "t is seconds since the poller started; the command is sent at about t=1.5. REST PowerState and IP Control powerControl each polled every 0.5 s; only changes are listed. reads_between_runs: reads outside the pollers, from 01:12 to 01:24. The ipc entries are powerControl reads from the probe log, every 16 s during the 10-minute standby and every 6 s after the unanswered powerOn of 01:21:14. The rest-and-ports entries are a terminal loop run every 6 s from 01:22:05, whose output survives only in the session transcript: REST PowerState (ERR is no answer) and whether a TCP connection to 8001, 8002 and 1516 opened (+) or not (-).",
+  "reads_between_runs": [
+    {
+      "src": "ipc",
+      "took": 0.604,
+      "utc": "2026-12-24T01:12:18Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "port8002": "open",
+      "src": "rest",
+      "utc": "2026-12-24T01:12:18Z",
+      "value": "standby"
+    },
+    {
+      "src": "ipc",
+      "took": 0.62,
+      "utc": "2026-12-24T01:12:34Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.616,
+      "utc": "2026-12-24T01:12:50Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.623,
+      "utc": "2026-12-24T01:13:06Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.608,
+      "utc": "2026-12-24T01:13:22Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.622,
+      "utc": "2026-12-24T01:13:38Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.624,
+      "utc": "2026-12-24T01:13:54Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.616,
+      "utc": "2026-12-24T01:14:11Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.629,
+      "utc": "2026-12-24T01:14:27Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.618,
+      "utc": "2026-12-24T01:14:43Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.616,
+      "utc": "2026-12-24T01:14:59Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.611,
+      "utc": "2026-12-24T01:15:15Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.629,
+      "utc": "2026-12-24T01:15:31Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.619,
+      "utc": "2026-12-24T01:15:47Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.62,
+      "utc": "2026-12-24T01:16:03Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.618,
+      "utc": "2026-12-24T01:16:19Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.621,
+      "utc": "2026-12-24T01:16:35Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.62,
+      "utc": "2026-12-24T01:16:51Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.667,
+      "utc": "2026-12-24T01:17:08Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.609,
+      "utc": "2026-12-24T01:17:24Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.618,
+      "utc": "2026-12-24T01:17:40Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.617,
+      "utc": "2026-12-24T01:17:56Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.625,
+      "utc": "2026-12-24T01:18:12Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.616,
+      "utc": "2026-12-24T01:18:28Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.609,
+      "utc": "2026-12-24T01:18:44Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.626,
+      "utc": "2026-12-24T01:19:00Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.601,
+      "utc": "2026-12-24T01:19:16Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.612,
+      "utc": "2026-12-24T01:19:32Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.609,
+      "utc": "2026-12-24T01:19:48Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.611,
+      "utc": "2026-12-24T01:20:04Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.6,
+      "utc": "2026-12-24T01:20:21Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.606,
+      "utc": "2026-12-24T01:20:37Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.645,
+      "utc": "2026-12-24T01:20:53Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.132,
+      "utc": "2026-12-24T01:22:05Z",
+      "value": "ConnectionRefusedError: [Errno 111] Connection refused"
+    },
+    {
+      "ports": "8001- 8002- 1516-",
+      "src": "rest-and-ports",
+      "utc": "2026-12-24T01:22:05Z",
+      "value": "ERR"
+    },
+    {
+      "src": "ipc",
+      "took": 0.134,
+      "utc": "2026-12-24T01:22:11Z",
+      "value": "ConnectionRefusedError: [Errno 111] Connection refused"
+    },
+    {
+      "ports": "8001- 8002- 1516-",
+      "src": "rest-and-ports",
+      "utc": "2026-12-24T01:22:11Z",
+      "value": "ERR"
+    },
+    {
+      "ports": "8001- 8002- 1516+",
+      "src": "rest-and-ports",
+      "utc": "2026-12-24T01:22:16Z",
+      "value": "ERR"
+    },
+    {
+      "src": "ipc",
+      "took": 0.613,
+      "utc": "2026-12-24T01:22:17Z",
+      "value": "{\"power\": \"powerOn\"}"
+    },
+    {
+      "ports": "8001- 8002- 1516+",
+      "src": "rest-and-ports",
+      "utc": "2026-12-24T01:22:23Z",
+      "value": "ERR"
+    },
+    {
+      "src": "ipc",
+      "took": 0.709,
+      "utc": "2026-12-24T01:22:24Z",
+      "value": "{\"power\": \"powerOn\"}"
+    },
+    {
+      "ports": "8001+ 8002+ 1516+",
+      "src": "rest-and-ports",
+      "utc": "2026-12-24T01:22:29Z",
+      "value": "on"
+    },
+    {
+      "src": "ipc",
+      "took": 0.619,
+      "utc": "2026-12-24T01:22:30Z",
+      "value": "{\"power\": \"powerOn\"}"
+    },
+    {
+      "ports": "8001+ 8002+ 1516+",
+      "src": "rest-and-ports",
+      "utc": "2026-12-24T01:22:36Z",
+      "value": "on"
+    },
+    {
+      "src": "ipc",
+      "took": 0.634,
+      "utc": "2026-12-24T01:22:37Z",
+      "value": "{\"power\": \"powerOn\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.629,
+      "utc": "2026-12-24T01:22:59Z",
+      "value": "{\"power\": \"powerOn\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.646,
+      "utc": "2026-12-24T01:23:58Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "rest",
+      "utc": "2026-12-24T01:23:58Z",
+      "value": "standby"
+    },
+    {
+      "src": "ipc",
+      "took": 0.646,
+      "utc": "2026-12-24T01:24:14Z",
+      "value": "{\"power\": \"powerOff\"}"
+    },
+    {
+      "src": "ipc",
+      "took": 0.598,
+      "utc": "2026-12-24T01:24:30Z",
+      "value": "{\"power\": \"powerOff\"}"
+    }
+  ],
+  "runs": {
+    "off1": [
+      {
+        "src": "rest",
+        "t": 0.278,
+        "took": 0.278,
+        "utc": "01:08:42",
+        "value": "on"
+      },
+      {
+        "src": "ipc",
+        "t": 0.609,
+        "took": 0.608,
+        "utc": "01:08:43",
+        "value": "{\"power\": \"powerOn\"}"
+      },
+      {
+        "action": "powerOff",
+        "src": "cmd-sent",
+        "t": 1.501,
+        "utc": "01:08:44"
+      },
+      {
+        "action": "powerOff",
+        "answer": {
+          "id": "1",
+          "jsonrpc": "2.0",
+          "result": {
+            "power": "powerOff"
+          }
+        },
+        "src": "cmd",
+        "t": 2.112,
+        "took": 0.611,
+        "utc": "01:08:44"
+      },
+      {
+        "src": "ipc",
+        "t": 3.892,
+        "took": 0.675,
+        "utc": "01:08:46",
+        "value": "{\"power\": \"powerOff\"}"
+      },
+      {
+        "src": "rest",
+        "t": 6.15,
+        "took": 1.516,
+        "utc": "01:08:48",
+        "value": "standby"
+      },
+      {
+        "src": "end",
+        "t": 45.484,
+        "utc": "01:09:28"
+      }
+    ],
+    "off2": [
+      {
+        "src": "rest",
+        "t": 0.308,
+        "took": 0.308,
+        "utc": "01:11:29",
+        "value": "on"
+      },
+      {
+        "src": "ipc",
+        "t": 0.666,
+        "took": 0.666,
+        "utc": "01:11:29",
+        "value": "{\"power\": \"powerOn\"}"
+      },
+      {
+        "action": "powerOff",
+        "src": "cmd-sent",
+        "t": 1.501,
+        "utc": "01:11:30"
+      },
+      {
+        "action": "powerOff",
+        "answer": {
+          "id": "1",
+          "jsonrpc": "2.0",
+          "result": {
+            "power": "powerOff"
+          }
+        },
+        "src": "cmd",
+        "t": 2.154,
+        "took": 0.653,
+        "utc": "01:11:31"
+      },
+      {
+        "src": "ipc",
+        "t": 3.784,
+        "took": 0.648,
+        "utc": "01:11:32",
+        "value": "{\"power\": \"powerOff\"}"
+      },
+      {
+        "src": "rest",
+        "t": 6.889,
+        "took": 1.888,
+        "utc": "01:11:36",
+        "value": "standby"
+      },
+      {
+        "src": "end",
+        "t": 40.393,
+        "utc": "01:12:09"
+      }
+    ],
+    "off3": [
+      {
+        "src": "rest",
+        "t": 0.309,
+        "took": 0.309,
+        "utc": "01:23:04",
+        "value": "on"
+      },
+      {
+        "src": "ipc",
+        "t": 0.757,
+        "took": 0.757,
+        "utc": "01:23:04",
+        "value": "{\"power\": \"powerOn\"}"
+      },
+      {
+        "action": "powerOff",
+        "src": "cmd-sent",
+        "t": 1.501,
+        "utc": "01:23:05"
+      },
+      {
+        "action": "powerOff",
+        "answer": {
+          "id": "1",
+          "jsonrpc": "2.0",
+          "result": {
+            "power": "powerOff"
+          }
+        },
+        "src": "cmd",
+        "t": 2.675,
+        "took": 1.174,
+        "utc": "01:23:06"
+      },
+      {
+        "src": "ipc",
+        "t": 6.293,
+        "took": 1.878,
+        "utc": "01:23:10",
+        "value": "{\"power\": \"powerOff\"}"
+      },
+      {
+        "src": "rest",
+        "t": 10.572,
+        "took": 3.134,
+        "utc": "01:23:14",
+        "value": "ERR:TimeoutError"
+      },
+      {
+        "src": "rest",
+        "t": 16.841,
+        "took": 3.134,
+        "utc": "01:23:20",
+        "value": "standby"
+      },
+      {
+        "src": "end",
+        "t": 40.347,
+        "utc": "01:23:44"
+      }
+    ],
+    "on-early": [
+      {
+        "src": "rest",
+        "t": 0.278,
+        "took": 0.278,
+        "utc": "01:24:42",
+        "value": "standby"
+      },
+      {
+        "src": "ipc",
+        "t": 0.618,
+        "took": 0.618,
+        "utc": "01:24:42",
+        "value": "{\"power\": \"powerOff\"}"
+      },
+      {
+        "action": "powerOn",
+        "src": "cmd-sent",
+        "t": 1.501,
+        "utc": "01:24:43"
+      },
+      {
+        "src": "rest",
+        "t": 5.504,
+        "took": 3.003,
+        "utc": "01:24:47",
+        "value": "ERR:URLError"
+      },
+      {
+        "src": "ipc",
+        "t": 5.558,
+        "took": 3.135,
+        "utc": "01:24:47",
+        "value": "ERR:TimeoutError"
+      },
+      {
+        "action": "powerOn",
+        "error": "TimeoutError: The read operation timed out",
+        "src": "cmd",
+        "t": 22.354,
+        "took": 20.853,
+        "utc": "01:25:04"
+      },
+      {
+        "src": "ipc",
+        "t": 82.901,
+        "took": 2.278,
+        "utc": "01:26:05",
+        "value": "ERR:OSError"
+      },
+      {
+        "src": "ipc",
+        "t": 85.905,
+        "took": 3.003,
+        "utc": "01:26:08",
+        "value": "ERR:TimeoutError"
+      },
+      {
+        "src": "ipc",
+        "t": 86.101,
+        "took": 0.196,
+        "utc": "01:26:08",
+        "value": "ERR:OSError"
+      },
+      {
+        "src": "ipc",
+        "t": 92.177,
+        "took": 3.003,
+        "utc": "01:26:14",
+        "value": "ERR:TimeoutError"
+      },
+      {
+        "src": "ipc",
+        "t": 95.317,
+        "took": 0.138,
+        "utc": "01:26:17",
+        "value": "ERR:OSError"
+      },
+      {
+        "src": "ipc",
+        "t": 101.394,
+        "took": 3.003,
+        "utc": "01:26:23",
+        "value": "ERR:TimeoutError"
+      },
+      {
+        "src": "ipc",
+        "t": 101.593,
+        "took": 0.199,
+        "utc": "01:26:23",
+        "value": "ERR:OSError"
+      },
+      {
+        "src": "ipc",
+        "t": 107.665,
+        "took": 3.003,
+        "utc": "01:26:30",
+        "value": "ERR:TimeoutError"
+      },
+      {
+        "src": "ipc",
+        "t": 107.798,
+        "took": 0.133,
+        "utc": "01:26:30",
+        "value": "ERR:ConnectionRefusedError"
+      }
+    ],
+    "on10min": [
+      {
+        "src": "rest",
+        "t": 0.269,
+        "took": 0.269,
+        "utc": "01:21:13",
+        "value": "standby"
+      },
+      {
+        "src": "ipc",
+        "t": 0.611,
+        "took": 0.61,
+        "utc": "01:21:13",
+        "value": "{\"power\": \"powerOff\"}"
+      },
+      {
+        "action": "powerOn",
+        "src": "cmd-sent",
+        "t": 1.501,
+        "utc": "01:21:14"
+      },
+      {
+        "src": "ipc",
+        "t": 4.948,
+        "took": 3.133,
+        "utc": "01:21:18",
+        "value": "ERR:TimeoutError"
+      },
+      {
+        "src": "rest",
+        "t": 5.004,
+        "took": 3.003,
+        "utc": "01:21:18",
+        "value": "ERR:URLError"
+      },
+      {
+        "src": "ipc",
+        "t": 9.134,
+        "took": 1.182,
+        "utc": "01:21:22",
+        "value": "ERR:ConnectionRefusedError"
+      },
+      {
+        "action": "powerOn",
+        "error": "TimeoutError: The read operation timed out",
+        "src": "cmd",
+        "t": 21.924,
+        "took": 20.424,
+        "utc": "01:21:35"
+      },
+      {
+        "src": "end",
+        "t": 45.205,
+        "utc": "01:21:58"
+      }
+    ],
+    "on1min": [
+      {
+        "src": "rest",
+        "t": 0.267,
+        "took": 0.267,
+        "utc": "01:09:42",
+        "value": "standby"
+      },
+      {
+        "src": "ipc",
+        "t": 0.627,
+        "took": 0.627,
+        "utc": "01:09:42",
+        "value": "{\"power\": \"powerOff\"}"
+      },
+      {
+        "action": "powerOn",
+        "src": "cmd-sent",
+        "t": 1.501,
+        "utc": "01:09:43"
+      },
+      {
+        "action": "powerOn",
+        "answer": {
+          "id": "1",
+          "jsonrpc": "2.0",
+          "result": {
+            "power": "powerOn"
+          }
+        },
+        "src": "cmd",
+        "t": 2.134,
+        "took": 0.633,
+        "utc": "01:09:44"
+      },
+      {
+        "src": "ipc",
+        "t": 3.305,
+        "took": 0.87,
+        "utc": "01:09:45",
+        "value": "{\"power\": \"powerOn\"}"
+      },
+      {
+        "src": "rest",
+        "t": 3.975,
+        "took": 0.975,
+        "utc": "01:09:46",
+        "value": "on"
+      },
+      {
+        "src": "ipc",
+        "t": 8.951,
+        "took": 0.751,
+        "utc": "01:09:51",
+        "value": "ERR:JSONDecodeError"
+      },
+      {
+        "src": "ipc",
+        "t": 10.062,
+        "took": 1.111,
+        "utc": "01:09:52",
+        "value": "{\"power\": \"powerOn\"}"
+      },
+      {
+        "src": "ipc",
+        "t": 26.326,
+        "took": 3.456,
+        "utc": "01:10:08",
+        "value": "ERR:TimeoutError"
+      },
+      {
+        "src": "rest",
+        "t": 26.481,
+        "took": 3.003,
+        "utc": "01:10:08",
+        "value": "ERR:URLError"
+      },
+      {
+        "src": "rest",
+        "t": 26.739,
+        "took": 0.258,
+        "utc": "01:10:08",
+        "value": "on"
+      },
+      {
+        "src": "ipc",
+        "t": 27.349,
+        "took": 1.023,
+        "utc": "01:10:09",
+        "value": "{\"power\": \"powerOn\"}"
+      },
+      {
+        "src": "end",
+        "t": 50.568,
+        "utc": "01:10:32"
+      }
+    ]
+  }
+}
