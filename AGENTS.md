@@ -14,13 +14,14 @@ The work is tracked as issues on the organization's
 one pull request. Nothing in this repository holds the roadmap; read the issue
 you are working on.
 
-| Path                         | What it is                                                                       |
-| ---------------------------- | -------------------------------------------------------------------------------- |
-| `custom_components/smart_tv` | The integration                                                                  |
-| `tests/`                     | pytest, through Home Assistant's own `pytest-homeassistant`                      |
-| `.github/workflows`          | `Lint` and `Test`, each ending in a job of that name for the ruleset to require  |
-| `scripts/capture.py`         | The capture script for a live TV: standard library only, sanitizes at the source |
-| `docs/protocol.md`           | Protocol facts from our own captures of a live TV, once written                  |
+| Path                            | What it is                                                                       |
+| ------------------------------- | -------------------------------------------------------------------------------- |
+| `custom_components/smart_tv`    | The integration                                                                  |
+| `tests/`                        | pytest, through Home Assistant's own `pytest-homeassistant`                      |
+| `.github/workflows`             | `Lint` and `Test`, each ending in a job of that name for the ruleset to require  |
+| `scripts/capture.py`            | The capture script for a live TV: standard library only, sanitizes at the source |
+| `docs/protocol.md`              | Protocol facts from our own captures of a live TV, once written                  |
+| `docs/manual-test-checklist.md` | What to check on a real TV before a release                                      |
 
 ## Commands
 
