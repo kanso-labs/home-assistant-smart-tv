@@ -22,7 +22,8 @@ def async_other_entries(hass: HomeAssistant, *, host: str, mac: str | None, devi
     """
     registered: set[str] = set()
     for device in dr.async_get(hass).devices:
-        names = {str(value).lower() for _, value, *_ in device.identifiers}
+        # Two parts each, as Home Assistant asks, but the registry takes any number.
+        names = {str(part).lower() for identifier in device.identifiers for part in identifier[1:]}
         same_mac = mac is not None and (dr.CONNECTION_NETWORK_MAC, mac) in device.connections
         if same_mac or device_id in {name.removeprefix("uuid:") for name in names}:
             registered |= device.config_entries

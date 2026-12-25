@@ -1,6 +1,7 @@
 """The Smart TV integration: a Samsung TV on the local network, with no cloud."""
 
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import Event, HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 
 from .const import DOMAIN
@@ -13,6 +14,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartTvConfigEntry) -> b
     runtime = create_runtime(hass, entry)
     # Before anything that can fail: a setup that does not finish calls it too.
     entry.async_on_unload(runtime.async_close)
+
+    async def async_stop(_: Event) -> None:
+        """Close it with Home Assistant too, which unloads no entry when it stops."""
+        await runtime.async_close()
+
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, async_stop))
     try:
         device = await runtime.rest.read_device()
     except TvConnectionError:

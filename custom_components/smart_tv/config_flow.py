@@ -4,7 +4,6 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
-from ipaddress import ip_address
 from typing import Any
 
 import probatio
@@ -104,6 +103,8 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             typed = user_input[SECTION_TOKEN].get(CONF_ACCESS_TOKEN, "").strip()
             self._error = await (self._async_check_token(typed) if typed else self._async_prepare_pairing())
+            if self._error == "another_tv":
+                return self.async_abort(reason=self._error)
             if self._error is None:
                 return await (self.async_step_finish() if typed else self.async_step_pairing())
 
@@ -186,13 +187,28 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _async_prepare_pairing(self) -> str | None:
         """See that the TV is on and that IP Control answers; otherwise, what is wrong."""
+        if (error := await self._async_look_again()) is not None:
+            return error
+        assert self._device is not None
+        if self._device.power is PowerState.STANDBY:
+            return "tv_is_off"
+        return await self._async_read_certificate()
+
+    async def _async_look_again(self) -> str | None:
+        """See that the TV of the first step is still the one at the address.
+
+        The form may have been open for long. Another TV would show the prompt, or
+        be sent the token, since its certificate is only learned after this.
+        """
+        assert self._device is not None
         try:
             device = await self._async_read_device()
         except SmartTvError:
             return "connection_lost"
-        if device.power is PowerState.STANDBY:
-            return "tv_is_off"
-        return await self._async_read_certificate()
+        if device.device_id != self._device.device_id:
+            return "another_tv"
+        self._device = device
+        return None
 
     async def _async_read_certificate(self) -> str | None:
         """Learn the certificate that the token will be bound to; otherwise, what is wrong."""
@@ -207,7 +223,7 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _async_check_token(self, token: str) -> str | None:
         """Try a token with one read, which shows no prompt; otherwise, what is wrong."""
-        if (error := await self._async_read_certificate()) is not None:
+        if (error := await self._async_look_again() or await self._async_read_certificate()) is not None:
             return error
         try:
             async with self._client(token) as client:
@@ -240,8 +256,6 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
 def _host_in(text: str) -> str:
     """The host in what was typed, which may be a whole URL, or have a port."""
     text = text.strip()
-    with suppress(ValueError):
-        return str(ip_address(text))
     with suppress(ValueError):
         return URL(text if "://" in text else f"http://{text}").host or text
     return text

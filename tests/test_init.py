@@ -2,6 +2,7 @@
 
 import pytest
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -38,6 +39,22 @@ async def test_entry_loads_and_unloads(
     with pytest.raises(TvConnectionError):
         await runtime.ip_control.read_power()
     assert network.calls == []
+
+
+async def test_stopping_home_assistant_closes_everything(
+    hass: HomeAssistant, network: FakeTv, entry: MockConfigEntry
+) -> None:
+    """Entries are not unloaded then. An entry that was unloaded before no longer listens."""
+    before = hass.bus.async_listeners().get(EVENT_HOMEASSISTANT_STOP, 0)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    assert hass.bus.async_listeners()[EVENT_HOMEASSISTANT_STOP] == before + 1
+
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
+    await hass.async_block_till_done()
+    assert state(entry) is ConfigEntryState.LOADED
+    assert entry.runtime_data.ip_control_session.closed
 
 
 @pytest.mark.parametrize(

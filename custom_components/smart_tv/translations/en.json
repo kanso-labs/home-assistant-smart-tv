@@ -2,6 +2,7 @@
   "config": {
     "abort": {
       "already_configured": "This TV is already set up. If its address had changed, the new one was saved.",
+      "another_tv": "Another TV answers at this address now. Check the address of the TV you want to add, and start again.",
       "cannot_connect": "Nothing answered at this address. Check that the TV is plugged in, connected to the same network as Home Assistant, and that the address is right. Then try again.",
       "not_supported": "What answered at this address is not a Samsung TV that this integration can control. It works with Samsung TVs that run Tizen."
     },
