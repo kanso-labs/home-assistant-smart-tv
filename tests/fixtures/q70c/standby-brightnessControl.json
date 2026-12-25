@@ -1,0 +1,15 @@
+{
+  "captured": "2026-12-23T17:49:41+00:00",
+  "error": {
+    "code": -32601,
+    "data": null,
+    "message": "Method not found"
+  },
+  "firmware": "T-PTMLCUABC-0090-2220.4",
+  "method": "brightnessControl",
+  "params": {
+    "AccessToken": "REDACTED-TOKEN"
+  },
+  "result": null,
+  "state": "standby"
+}

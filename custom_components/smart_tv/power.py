@@ -13,7 +13,7 @@ from typing import Any
 
 from .failures import failed, not_valid
 from .samsung.errors import SmartTvError, TvConnectionError, TvResponseError
-from .samsung.ip_control import POWER_ON_WINDOW, PROBE_TIMEOUT, IpControlClient, PowerOnAnswer, Priority
+from .samsung.ip_control import PROBE_TIMEOUT, IpControlClient, PowerOnAnswer, Priority
 from .samsung.models import PowerState, TvStates
 from .samsung.rest import RestClient
 
@@ -251,16 +251,18 @@ class PowerController:
             self._set(before, tell=True)
             raise
         repeats = list(REPEATS)
-        while clock() - started < POWER_ON_WINDOW:
+        while self._ip_control.is_starting:
             await asyncio.sleep(STEP)
             reading, says_off = await self._async_look_while_starting()
             if self._ip_control.fault is not None:
+                self._ip_control.end_starting()
                 self._set(before, tell=True)
                 raise self._ip_control.fault
             if (reading is PowerState.ON) is not self._reads_on:
                 self._reads_on = not self._reads_on
                 self._changed(None)
             if self._reads_on and (states := await self._async_first_states()) is not None:
+                self._ip_control.end_starting()
                 self._set(TvPower.ON)
                 self._changed(states)
                 return

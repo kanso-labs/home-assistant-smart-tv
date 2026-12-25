@@ -207,6 +207,22 @@ def test_sanitizer_replaces_values_by_key(key: str, real: str) -> None:
     assert real not in json.dumps(clean)
 
 
+@pytest.mark.parametrize("value", ["true", "false"])
+def test_sanitizer_keeps_a_capability_flag(value: str) -> None:
+    """A flag such as `TokenAuthSupport` says what the TV can do; its value is kept."""
+    clean = capture.Sanitizer().value({"device": {"TokenAuthSupport": value}})
+
+    assert clean == {"device": {"TokenAuthSupport": value}}
+
+
+@pytest.mark.parametrize(("key", "real"), [("TokenAuthSupport", TOKEN), ("authSupported", "yes")])
+def test_sanitizer_replaces_a_flag_key_that_holds_anything_else(key: str, real: str) -> None:
+    """Under a flag-looking key, anything but "true" or "false" is still a secret."""
+    clean = capture.Sanitizer().value({"device": {key: real}})
+
+    assert clean == {"device": {key: capture.FAKE_TOKEN}}
+
+
 def test_sanitizer_replaces_a_known_token_anywhere() -> None:
     """The token in use is replaced even inside an unrelated string."""
     clean = capture.Sanitizer(secrets=[TOKEN]).value({"message": f"bad token {TOKEN} given"})

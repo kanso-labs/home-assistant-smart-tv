@@ -11,7 +11,9 @@
       "no_free_token": "A TV não tem espaço para mais um dispositivo pareado. Remova da lista de dispositivos da TV um que você não usa mais e tente de novo.",
       "prompt_not_accepted": "A TV não recebeu um \"Permitir\". Feche a tela inicial da TV, deixe o controle remoto por perto e tente de novo.",
       "token_rejected": "A TV não reconhece este token de acesso.",
-      "tv_is_off": "A TV está desligada. Ligue-a e depois continue."
+      "tv_is_off": "A TV está desligada. Ligue-a e depois continue.",
+      "tv_refused": "A TV respondeu, mas recusou. Verifique se ela está ligada e mostrando uma entrada ou um canal e tente novamente.",
+      "unknown": "Algo inesperado deu errado. O log do Home Assistant diz o quê."
     },
     "progress": {
       "pairing": "Olhe para a TV: ela está pedindo permissão para conectar. Escolha \"Permitir\" com o controle remoto da TV. A pergunta fica na tela por cerca de 30 segundos."

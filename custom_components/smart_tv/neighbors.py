@@ -18,11 +18,11 @@ def async_other_entries(hass: HomeAssistant, *, host: str, mac: str | None, devi
     """Config entries of other integrations that point at this TV.
 
     By its address, its MAC address or its ID, in what they store or in the device
-    they registered.
+    they registered. IDs are read as text: some integrations store numbers.
     """
     registered: set[str] = set()
     for device in dr.async_get(hass).devices:
-        names = {value.lower() for _, value, *_ in device.identifiers}
+        names = {str(value).lower() for _, value, *_ in device.identifiers}
         same_mac = mac is not None and (dr.CONNECTION_NETWORK_MAC, mac) in device.connections
         if same_mac or device_id in {name.removeprefix("uuid:") for name in names}:
             registered |= device.config_entries
@@ -33,7 +33,7 @@ def async_other_entries(hass: HomeAssistant, *, host: str, mac: str | None, devi
             entry.entry_id in registered
             or host in (entry.data.get(CONF_HOST), entry.data.get(CONF_IP_ADDRESS))
             or (mac is not None and isinstance(stored_mac, str) and dr.format_mac(stored_mac) == mac)
-            or (entry.unique_id or "").lower().removeprefix("uuid:") == device_id
+            or str(entry.unique_id).lower().removeprefix("uuid:") == device_id
         )
 
     return [

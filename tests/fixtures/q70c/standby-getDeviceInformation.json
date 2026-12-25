@@ -1,0 +1,15 @@
+{
+  "captured": "2026-12-23T17:49:41+00:00",
+  "error": null,
+  "firmware": "T-PTMLCUABC-0090-2220.4",
+  "method": "getDeviceInformation",
+  "params": {
+    "AccessToken": "REDACTED-TOKEN"
+  },
+  "result": {
+    "FWVersion": "T-PTMLCUABC-0090-2220.4",
+    "modelID": "23_PTML_QTV_T09",
+    "serialNumber": "SERIAL0001"
+  },
+  "state": "standby"
+}

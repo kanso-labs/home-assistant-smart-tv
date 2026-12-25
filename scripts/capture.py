@@ -127,8 +127,13 @@ IPV6 = re.compile(
 # Keys are compared after lowercasing and dropping everything but letters and
 # digits, so `access_token`, `AccessToken` and `access-token` are one key. A
 # key that contains one of these words has its whole value replaced, whatever
-# the value looks like.
+# the value looks like. The one exception is a capability flag, a key ending
+# in `support` or `supported` whose value is only "true" or "false", such as
+# the REST answer's `TokenAuthSupport`: it says what the TV can do and holds
+# no secret.
 SECRET_WORDS = ("token", "auth", "secret", "password", "passwd")
+FLAG_SUFFIXES = ("support", "supported")
+FLAG_VALUES = {"true", "false"}
 SERIAL_WORDS = ("serial",)
 SERIAL_KEYS = {"sn", "serialno"}
 ID_KEYS = {"duid", "uuid", "udn", "deviceid"}
@@ -143,6 +148,11 @@ FAKE_UUID_PREFIX = "00000000-0000-4000-8000-"
 FAKE_MAC_PREFIX = "00:00:5E:00:53:"
 FAKE_IPV4_PREFIX = "192.0.2."
 FAKE_IPV6_PREFIX = "2001:db8::"
+
+
+def is_flag(name: str, value: JsonValue) -> bool:
+    """Whether a normalized key and its value are a capability flag, not a secret."""
+    return name.endswith(FLAG_SUFFIXES) and isinstance(value, str) and value.lower() in FLAG_VALUES
 
 
 def normal_key(key: str) -> str:
@@ -273,7 +283,7 @@ class Sanitizer:
             return [self.value(item, key, parent) for item in value]
         if value is None or isinstance(value, bool):
             return value
-        if any(word in name for word in SECRET_WORDS):
+        if any(word in name for word in SECRET_WORDS) and not is_flag(name, value):
             return FAKE_TOKEN
         if name in SERIAL_KEYS or any(word in name for word in SERIAL_WORDS):
             return self._fake("serial", str(value), lambda n: f"SERIAL{n:04d}")
