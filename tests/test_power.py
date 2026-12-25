@@ -378,6 +378,69 @@ async def test_lost_read_is_no_reason_to_turn_on(running: Watched, tv: FakeTv) -
     assert running.seen == []
 
 
+@pytest.mark.parametrize(
+    ("rest", "lost"),
+    [(None, 0), (None, 1), (Reply(error=TimeoutError()), 0), (Reply(error=refused()), 0)],
+    ids=["both answer", "a lost read", "REST is silent", "REST refuses"],
+)
+async def test_turn_on_right_after_the_remote(standby: Watched, tv: FakeTv, rest: Reply | None, lost: int) -> None:
+    """A TV that somebody has just turned on is shown as on, takes commands, and stays on."""
+    tv.rest_reply = rest
+    tv.switch(on=True)
+    tv.script["powerControl"] = [SILENT] * lost
+    await standby.clock.run(standby.coordinator.async_turn_on())
+    assert standby.state().is_on is True
+    assert standby.state().volume == 10
+    await standby.clock.run(standby.coordinator.async_set_volume(20))
+    assert standby.count("powerControl", **ON) == 0
+    await standby.clock.advance(40)
+    assert standby.shown() == [True]
+    assert standby.state().volume == 20
+
+
+async def test_turn_on_right_after_the_remote_without_states(standby: Watched, tv: FakeTv) -> None:
+    """It is on all the same, and the next poll brings its states."""
+    tv.switch(on=True)
+    tv.script["getTVStates"] = [FAILED]
+    await standby.clock.run(standby.coordinator.async_turn_on())
+    assert standby.state().is_on is True
+    assert standby.state().volume is None
+    await standby.clock.advance(11)
+    assert standby.state().volume == 10
+
+
+async def test_misses_from_before_do_not_count(standby: Watched, tv: FakeTv) -> None:
+    """One poll without an answer in standby, and one after, are not two in a row."""
+    gone = Reply(error=refused())
+    tv.rest_reply = tv.ip_reply = gone
+    await standby.poll()
+    tv.rest_reply = tv.ip_reply = None
+    tv.switch(on=True)
+    await standby.clock.run(standby.coordinator.async_turn_on())
+    tv.rest_reply = tv.ip_reply = gone
+    await standby.poll()
+    assert standby.power() is TvPower.ON
+
+
+async def test_turn_on_a_tv_shown_as_on(running: Watched) -> None:
+    """There is nothing to find out, so its states are not read for it."""
+    reads = running.count("getTVStates")
+    await running.clock.run(running.coordinator.async_turn_on())
+    assert running.count("getTVStates") == reads
+
+
+async def test_poll_does_not_undo_what_turn_on_found(standby: Watched, tv: FakeTv) -> None:
+    """A poll that read "off" before somebody turned the TV on ends after the turn-on."""
+    tv.rest_script = [Reply.json(tv.device)]
+    tv.rest_script[0].delay = 2
+    polling = asyncio.ensure_future(standby.coordinator.async_refresh())
+    await standby.clock.advance(0.5)
+    tv.switch(on=True)
+    await standby.clock.run(standby.coordinator.async_turn_on())
+    await standby.clock.run(polling)
+    assert standby.shown() == [True]
+
+
 async def test_turn_on_when_nothing_answers(running: Watched, tv: FakeTv) -> None:
     """Then `powerOn` is sent, in case the TV is off, but it is not shown as off for it."""
     tv.script["powerControl"] = [SILENT]
