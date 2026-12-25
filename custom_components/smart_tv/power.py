@@ -209,9 +209,9 @@ class PowerController:
         """See whether IP Control still answers, which the client remembers."""
         await self._async_ask_ip_control(Priority.BACKGROUND)
 
-    async def async_says_off(self) -> bool:
+    async def async_ask(self) -> PowerState | None:
         """Ask the TV now, for a command that should not reach a TV that is off."""
-        return await self._async_ask_ip_control(Priority.USER) is PowerState.STANDBY
+        return await self._async_ask_ip_control(Priority.USER)
 
     # Turning on and off.
 
