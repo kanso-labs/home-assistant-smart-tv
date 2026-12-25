@@ -58,17 +58,18 @@ class SmartTvMediaPlayer(SmartTvEntity, MediaPlayerEntity):
             MediaPlayerEntityFeature.SELECT_SOURCE
             | MediaPlayerEntityFeature.TURN_OFF
             | MediaPlayerEntityFeature.TURN_ON
-            | MediaPlayerEntityFeature.VOLUME_MUTE
             | MediaPlayerEntityFeature.VOLUME_STEP
         )
-        return features if self._volume_is_elsewhere else features | MediaPlayerEntityFeature.VOLUME_SET
+        if self._volume_is_elsewhere:
+            return features
+        return features | MediaPlayerEntityFeature.VOLUME_MUTE | MediaPlayerEntityFeature.VOLUME_SET
 
     @property
     def _volume_is_elsewhere(self) -> bool:
         """Whether something else sets the volume, such as a receiver.
 
-        The TV then reports 0 all along, and refuses to set it (measured on the
-        optical output: V7 and V20 in docs/protocol.md).
+        The TV then reports 0 all along, and refuses to set it and to mute. It takes
+        the steps (measured on the optical output: V7 and V20 in docs/protocol.md).
         """
         state = self.coordinator.data
         return state.volume == 0 and state.sound_output not in (None, TV_SPEAKERS)
@@ -81,8 +82,8 @@ class SmartTvMediaPlayer(SmartTvEntity, MediaPlayerEntity):
 
     @property
     def is_volume_muted(self) -> bool | None:
-        """Whether the TV is muted."""
-        return self.coordinator.data.muted
+        """Whether the TV is muted; None if that is not for the TV to say."""
+        return None if self._volume_is_elsewhere else self.coordinator.data.muted
 
     @property
     def source(self) -> str | None:

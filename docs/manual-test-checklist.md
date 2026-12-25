@@ -41,7 +41,10 @@ its expected result; tick it with the kind of evidence it rests on, as
 - [ ] While the TV is starting, `media_player.volume_set` fails at once with
       "The TV is still starting", and a second `turn_on` changes nothing.
 - [ ] `media_player.select_source` with HDMI 2 while the TV is off: the TV comes
-      up and ends on HDMI 2.
+      up and is still on HDMI 2 half a minute later, after the screen that it
+      opens by itself.
+- [ ] The same, with HDMI 3 chosen on the TV's own remote as soon as the picture
+      appears: the TV stays on HDMI 3.
 - [ ] Turned off and on with the TV's own remote: Home Assistant follows within
       12 s each way.
 - [ ] After a night in standby, the history of the media player shows no "on".
@@ -56,8 +59,9 @@ its expected result; tick it with the kind of evidence it rests on, as
       the same number.
 - [ ] Volume changed with the TV's own remote appears within 10 s.
 - [ ] Mute on and off.
-- [ ] With a receiver on the optical output, there is no volume slider, and the
-      volume buttons still work.
+- [ ] With a receiver on the optical output, there is no volume slider and no
+      mute, and the volume buttons still work. Both are back when the sound
+      output is the TV's own speakers.
 - [ ] Each connected input can be selected, and `source` follows a change made
       with the TV's own remote.
 - [ ] An input with nothing connected fails with "The TV refused".

@@ -147,8 +147,9 @@ async def test_volume_of_a_receiver(hass: HomeAssistant, running: Watched, tv: F
     assert not attributes["supported_features"] & MediaPlayerEntityFeature.VOLUME_SET
     with pytest.raises(ServiceNotSupported):
         await running.act("media_player", "volume_set", volume_level=0.2)
-    tv.script["muteControl"] = [FAILED]
-    await fails(running, "volume_mute", "refused", is_volume_muted=True)
+    assert "is_volume_muted" not in attributes
+    with pytest.raises(ServiceNotSupported):
+        await running.act("media_player", "volume_mute", is_volume_muted=True)
     await running.act("media_player", "volume_up")
     assert running.count("volumeUpDnControl") == 1
 
@@ -156,6 +157,7 @@ async def test_volume_of_a_receiver(hass: HomeAssistant, running: Watched, tv: F
     await running.poll()
     assert player(hass).attributes["volume_level"] == 0
     assert player(hass).attributes["supported_features"] & MediaPlayerEntityFeature.VOLUME_SET
+    assert player(hass).attributes["supported_features"] & MediaPlayerEntityFeature.VOLUME_MUTE
 
 
 @pytest.mark.parametrize(
@@ -203,28 +205,68 @@ async def test_unknown_source(running: Watched, tv: FakeTv) -> None:
 
 
 async def test_source_of_a_tv_that_is_off(hass: HomeAssistant, standby: Watched, tv: FakeTv) -> None:
-    """The TV is turned on first, and the input sent again when the TV changes it by itself."""
+    """The TV is turned on first, and the input sent again when the TV drops it."""
     selecting = standby.start_action("media_player", "select_source", source="HDMI 2")
-    await standby.clock.advance(4)
-    assert tv.states["inputSource"] == "HDMI2"
-    tv.states["inputSource"] = "TV"
+    await standby.clock.advance(2)
+    assert standby.count("inputSourceControl") == 1
+    tv.states["inputSource"] = "HDMI1"
     tv.script["getTVStates"] = [Reply(b"<html>")]
     await standby.clock.run(selecting)
-    assert tv.states["inputSource"] == "HDMI2"
     assert player(hass).attributes["source"] == "HDMI 2"
     assert standby.count("inputSourceControl") == 2
 
 
-async def test_source_that_does_not_stay(standby: Watched, tv: FakeTv) -> None:
+async def test_source_that_is_never_taken(standby: Watched, tv: FakeTv) -> None:
     """After three times the user is told."""
     selecting = standby.start_action("media_player", "select_source", source="HDMI 2")
     while not selecting.done():
         await standby.clock.advance(0.5)
-        tv.states["inputSource"] = "TV"
+        tv.states["inputSource"] = "HDMI1"
     with pytest.raises(HomeAssistantError) as caught:
         await selecting
     assert caught.value.translation_key == "input_not_selected"
     assert standby.count("inputSourceControl") == 3
+
+
+async def test_source_chosen_by_hand_meanwhile(hass: HomeAssistant, standby: Watched, tv: FakeTv) -> None:
+    """What somebody chooses with the TV's own remote is left alone, before and after ours arrived."""
+    selecting = standby.start_action("media_player", "select_source", source="HDMI 2")
+    await standby.clock.advance(2)
+    tv.states["inputSource"] = "HDMI3"
+    with pytest.raises(HomeAssistantError) as caught:
+        await standby.clock.run(selecting)
+    assert caught.value.translation_key == "input_not_selected"
+    assert player(hass).attributes["source"] == "HDMI 3"
+
+    await standby.act("media_player", "turn_off")
+    await standby.act("media_player", "select_source", source="HDMI 2")
+    tv.states["inputSource"] = "HDMI3"
+    await standby.clock.advance(30)
+    assert player(hass).attributes["source"] == "HDMI 3"
+    assert standby.count("inputSourceControl") == 2
+
+
+async def test_source_chosen_again_meanwhile(standby: Watched, tv: FakeTv) -> None:
+    """The last action counts."""
+    first = standby.start_action("media_player", "select_source", source="HDMI 2")
+    await standby.clock.advance(2)
+    await standby.act("media_player", "select_source", source="HDMI 4")
+    await standby.clock.run(first)
+    await standby.clock.advance(30)
+    assert tv.states["inputSource"] == "HDMI4"
+    assert standby.count("inputSourceControl") == 2
+
+
+async def test_turned_off_while_the_source_settles(standby: Watched, tv: FakeTv) -> None:
+    """A TV that somebody turns off is not sent the input again."""
+    selecting = standby.start_action("media_player", "select_source", source="HDMI 2")
+    await standby.clock.advance(2)
+    tv.states["inputSource"] = "HDMI1"
+    tv.switch(on=False)
+    with pytest.raises(ServiceValidationError) as caught:
+        await standby.clock.run(selecting)
+    assert caught.value.translation_key == "tv_is_off"
+    assert standby.count("inputSourceControl") == 1
 
 
 async def test_firmware_is_kept_up_to_date(

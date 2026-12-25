@@ -14,7 +14,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import CONF_FIRMWARE, DOMAIN
-from .failures import failed, key_for, translated_errors
+from .failures import failed, key_for, not_valid, translated_errors
 from .power import PowerController, TvPower
 from .samsung.errors import CommandError, SmartTvError, TvCertificateError, TvConnectionError, TvResponseError
 from .samsung.ip_control import IpControlClient, Priority
@@ -37,10 +37,10 @@ IP_CONTROL_CHECK = 60.0
 CONFIRMATIONS = (1.0, 2.0)
 PENDING = 5.0
 
-# A TV that was just turned on opens a screen of its own choice, and can drop an
-# input that was selected, or change it again. So it is watched for this long, and
-# told at most this many times. (A hypothesis for the Q70C: only the screens that it
-# opens by itself were measured, V19 in docs/protocol.md.)
+# A TV that was just turned on can drop an input that was selected. So it is asked for
+# this long which one it has, and told at most this many times. (A hypothesis for the
+# Q70C: only the screens that it opens by itself were measured, V19 in
+# docs/protocol.md.)
 SETTLING = 10.0
 SETTLING_STEP = 2.0
 SELECTIONS = 3
@@ -104,6 +104,8 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
         self._firmware_due = True
         self._pending: dict[str, _Pending] = {}
         self._confirmation: asyncio.Task[None] | None = None
+        # Which selection of an input was the last.
+        self._selection = object()
 
     async def async_close(self) -> None:
         """Stop what is under way."""
@@ -256,23 +258,40 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
             await self._async_send_input(source)
             return
         await self.async_turn_on()
-        await self._async_send_input(source)
+        before = self._reported_input()
+        ours = await self._async_send_input(source)
         clock = self.hass.loop.time
         settled = clock() + SETTLING
         selections = 1
         while clock() < settled:
             await asyncio.sleep(SETTLING_STEP)
-            self.power.check_ready()
+            if await self.power.async_says_off():
+                raise not_valid("tv_is_off")
             with suppress(TvResponseError):
                 await self._async_read_states()
-            if self._reported_input() != source and selections < SELECTIONS:
+            if self._selection is not ours:
+                # Another action has chosen since.
+                return
+            reported = self._reported_input()
+            if reported == source:
+                return
+            if reported != before:
+                # Neither ours nor the one from before: somebody chose it, and it stays.
+                break
+            if selections < SELECTIONS:
                 selections += 1
-                await self._async_send_input(source)
-        if self._reported_input() != source:
-            raise failed("input_not_selected")
+                ours = await self._async_send_input(source)
+        # What the TV reports counts from here on.
+        self._pending.pop("input_source", None)
+        self._publish()
+        raise failed("input_not_selected")
 
-    async def _async_send_input(self, source: str) -> None:
+    async def _async_send_input(self, source: str) -> object:
+        """Select an input, and return what tells this selection from a later one."""
+        self.power.check_ready()
+        self._selection = ours = object()
         await self._async_send(lambda: self._ip_control.select_input(source), input_source=source)
+        return ours
 
     def _reported_input(self) -> str | None:
         """The input that the TV itself last reported."""
