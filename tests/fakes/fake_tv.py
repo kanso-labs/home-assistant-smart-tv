@@ -1,5 +1,8 @@
 """One scripted model of a TV, behind an aiohttp session.
 
+It is written from docs/protocol.md and, for the quirks of other models, from the
+protocol facts in issue #28.
+
 Nothing here opens a socket. A real ClientSession is handed out whose one method
 that would, `_request`, is answered by the fake TV instead: the same seam that
 Home Assistant's own `aioclient_mock` uses, but with every argument visible.
@@ -19,6 +22,15 @@ from yarl import URL
 HOST = "tv.example"
 UUID = "00000000-0000-4000-8000-000000000002"
 MAC = "00:00:5E:00:53:02"
+SERIAL = "SERIAL0002"
+TOKEN = "FAKE-TV-ACCESS"
+FINGERPRINT = bytes(range(32))
+
+FAILED = {"code": -32002, "data": "Failed", "message": "Server error"}
+METHOD_NOT_FOUND = {"code": -32601, "message": "Method not found"}
+UNAUTHORIZED = {"code": -32010, "data": "Unauthorized", "message": "Server error"}
+
+type Json = dict[str, Any]
 
 
 def device_answer(**device: Any) -> dict[str, Any]:
@@ -65,6 +77,8 @@ class Reply:
     body: bytes = b""
     status: int = 200
     error: BaseException | None = None
+    # How long it takes, where that matters.
+    delay: float = 0
 
     @classmethod
     def json(cls, value: Any, status: int = 200) -> Reply:
@@ -98,7 +112,36 @@ class FakeTv:
     applications: dict[str, dict[str, Any]] = field(default_factory=dict)
     # Set to answer every REST request with this instead.
     rest_reply: Reply | None = None
+
+    # IP Control. `states` is what `getTVStates` reports.
+    power: str = "powerOn"
+    states: Json = field(
+        default_factory=lambda: {
+            "inputSource": "HDMI1",
+            "mute": "muteOff",
+            "pictureMode": "FilmmakerMode",
+            "pictureSize": "16:9",
+            "soundMode": "Standard",
+            "speakerSelect": "internal",
+            "volume": 10,
+        }
+    )
+    fingerprint: bytes = FINGERPRINT
+    tokens: set[str] = field(default_factory=lambda: {TOKEN})
+    # The token that the next pairing hands out.
+    next_token: str = "FAKE-TV-PAIRED"
+    # How long an IP Control answer takes.
+    latency: float = 0.1
+    # Set to answer every IP Control request with this instead.
+    ip_reply: Reply | None = None
+    # What a method does the next times it is called, in order, before it is itself
+    # again: an error object, or a whole reply.
+    script: dict[str, list[Json | Reply]] = field(default_factory=dict)
+
     requests: list[Request] = field(default_factory=list)
+    # Every IP Control call that reached the TV: the method and its parameters.
+    calls: list[tuple[str, Json]] = field(default_factory=list)
+    _busy: bool = False
 
     def session(self) -> aiohttp.ClientSession:
         """A session whose every request this TV answers."""
@@ -119,18 +162,18 @@ class FakeTv:
         request = Request(method, URL(url), dict(headers or {}), data, options)
         self.requests.append(request)
         await asyncio.sleep(0)
-        reply = await self.handler(request)(request)
+        async with asyncio.timeout(options["timeout"].total):
+            reply = await self.handler(request)(request)
         if reply.error is not None:
             raise reply.error
         return cast(aiohttp.ClientResponse, _FakeResponse(reply))
 
     def handler(self, request: Request) -> Handler:
         """The interface that a request is for."""
-        assert request.url.port == 8001, f"The fake TV has nothing on port {request.url.port}"
-        return self._rest
+        assert request.url.host == HOST
+        return {8001: self._rest, 1516: self._ip_control}[request.url.port or 0]
 
     async def _rest(self, request: Request) -> Reply:
-        assert request.url.host == HOST
         if self.rest_reply is not None:
             return self.rest_reply
         if request.url.path == "/api/v2/":
@@ -142,6 +185,78 @@ class FakeTv:
             app["running"] = app["visible"] = request.method == "POST"
             return Reply.json(True)
         return Reply.json(app)
+
+    async def _ip_control(self, request: Request) -> Reply:
+        certificate = request.options["ssl"]
+        assert isinstance(certificate, aiohttp.Fingerprint), "The certificate is not pinned"
+        if self.ip_reply is not None and self.ip_reply.error is not None and not self.ip_reply.delay:
+            return self.ip_reply
+        if certificate.fingerprint != self.fingerprint:
+            return Reply(error=aiohttp.ServerFingerprintMismatch(certificate.fingerprint, self.fingerprint, HOST, 1516))
+
+        assert not self._busy, "Two IP Control requests overlap"
+        self._busy = True
+        try:
+            return await self._answer(request)
+        finally:
+            self._busy = False
+
+    async def _answer(self, request: Request) -> Reply:
+        for header in ("Accept", "Content-Type"):
+            if request.headers.get(header) != "application/json":
+                return Reply(b"Bad Request", 400)
+        call = json.loads(request.body or b"")
+        assert call["jsonrpc"] == "2.0"
+        method, params = call["method"], dict(call.get("params", {}))
+        token = params.pop("AccessToken", None)
+        self.calls.append((method, params))
+
+        reply = self.ip_reply
+        if reply is None and self.script.get(method):
+            step = self.script[method].pop(0)
+            reply = step if isinstance(step, Reply) else self._envelope(call, error=step)
+        if reply is not None:
+            await asyncio.sleep(reply.delay or self.latency)
+            return reply
+        await asyncio.sleep(self.latency)
+        if method == "createAccessToken":
+            assert "params" not in call
+            self.tokens = {self.next_token}
+            return self._envelope(call, result={"AccessToken": self.next_token})
+        if token not in self.tokens:
+            return self._envelope(call, error=UNAUTHORIZED)
+        return self._envelope(call, **self._perform(method, params))
+
+    def _envelope(self, call: Json, **answer: Any) -> Reply:
+        # The TV sends the id back as text.
+        return Reply.json({"id": str(call["id"]), "jsonrpc": "2.0", **answer})
+
+    def _perform(self, method: str, params: Json) -> Json:
+        """Do what a method does, and return the result or the error."""
+        if method == "powerControl":
+            self.power = params.get("power", self.power)
+            return {"result": {"power": self.power}}
+        if method == "getTVStates":
+            return {"result": self.states}
+        if method == "getDeviceInformation":
+            return {
+                "result": {
+                    "FWVersion": "T-FAKE-0001.0",
+                    "modelID": self.device["device"]["model"],
+                    "serialNumber": SERIAL,
+                }
+            }
+        if method == "remoteKeyControl":
+            return {"result": params}
+        if method == "volumeUpDnControl":
+            self.states["volume"] += 1 if params["control"] == "volumeUp" else -1
+            return {"result": params}
+        name = {"directVolumeControl": "volume", "inputSourceControl": "inputSource", "muteControl": "mute"}.get(method)
+        if name is None:
+            return {"error": METHOD_NOT_FOUND}
+        if name in params:
+            self.states[name] = params[name]
+        return {"result": {name: self.states[name]}}
 
 
 class _FakeResponse:

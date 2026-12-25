@@ -2,12 +2,13 @@
 
 import json
 from dataclasses import dataclass
+from http import HTTPStatus
 from typing import Any
 
 import aiohttp
 from yarl import URL
 
-from .errors import TvConnectionError, TvRefusedError, TvResponseError, TvTimeoutError
+from .errors import TvCertificateError, TvConnectionError, TvRefusedError, TvResponseError, TvTimeoutError
 
 # The largest answer seen on a real TV is under 2 KiB. Anything near this limit
 # is not a TV's answer, and is not worth the memory.
@@ -23,6 +24,11 @@ class Answer:
 
     status: int
     body: bytes
+
+    def check_status(self) -> None:
+        """Refuse an answer that HTTP itself does not call a success."""
+        if not HTTPStatus.OK <= self.status < HTTPStatus.MULTIPLE_CHOICES:
+            raise TvResponseError(f"The TV answered with HTTP status {self.status}")
 
     def json_object(self) -> dict[str, Any]:
         """The body as a JSON object, which is all a TV ever answers with."""
@@ -44,18 +50,26 @@ async def exchange(
     timeout: float,  # noqa: ASYNC109 (aiohttp enforces it, and tells connecting from waiting)
     headers: dict[str, str] | None = None,
     body: bytes | None = None,
+    fingerprint: bytes | None = None,
 ) -> Answer:
     """Send one request and read its answer, or raise one of our errors.
+
+    With a fingerprint, the TV's certificate must have that SHA-256. aiohttp checks
+    it as part of connecting, before anything of the request is written.
 
     A redirect is never followed: no TV has a reason to send one, and the request
     may carry a token.
     """
     limits = aiohttp.ClientTimeout(total=timeout, connect=min(CONNECT_TIMEOUT, timeout))
+    certificate = aiohttp.Fingerprint(fingerprint) if fingerprint is not None else True
     try:
         async with session.request(
-            method, url, data=body, headers=headers, timeout=limits, allow_redirects=False
+            method, url, data=body, headers=headers, timeout=limits, allow_redirects=False, ssl=certificate
         ) as response:
             return Answer(response.status, await _read(response.content))
+    except aiohttp.ServerFingerprintMismatch as err:
+        # First, because aiohttp counts it among the failed connections.
+        raise TvCertificateError(err.got) from None
     except aiohttp.ConnectionTimeoutError as err:
         raise TvTimeoutError(sent=False) from err
     except TimeoutError as err:
@@ -65,7 +79,8 @@ async def exchange(
             raise TvRefusedError from err
         raise TvConnectionError("The TV could not be reached", sent=False) from err
     except (aiohttp.ClientError, OSError) as err:
-        raise TvConnectionError("The connection to the TV broke off", sent=True) from err
+        # Without a cause: some of these quote what the TV sent.
+        raise TvConnectionError(f"The connection to the TV broke off ({type(err).__name__})", sent=True) from None
 
 
 async def _read(stream: aiohttp.StreamReader) -> bytes:
