@@ -211,7 +211,6 @@ class IpControlClient:
         except CommandError as err:
             if err.code == FAILED:
                 return PowerOnAnswer.REFUSED
-            self.end_starting()
             raise
         except TvResponseError:
             # It reached the TV, whatever this answer means.
@@ -342,8 +341,10 @@ class IpControlClient:
         request_id = self._next_id
         self._next_id += 1
         started = self.asked_at = clock()
-        window = self._starting_until
-        if job.params.get("power") == "powerOn" and not self.is_starting:
+        # A `powerOn` that starts nothing takes back the window it opened, and leaves
+        # alone the one that an earlier `powerOn` did.
+        opens = job.params.get("power") == "powerOn" and not self.is_starting
+        if opens:
             self._starting_until = started + POWER_ON_WINDOW
         try:
             answer = await exchange(
@@ -357,9 +358,8 @@ class IpControlClient:
             )
         except TvConnectionError as err:
             self.answers = False
-            if not err.sent:
-                # What was not sent starts nothing. An earlier one still counts.
-                self._starting_until = window
+            if opens and not err.sent:
+                self.end_starting()
             if clock() - started >= SILENCE and clock() >= self._starting_until:
                 self._paused_until = clock() + PAUSE
             _LOGGER.debug("%s failed: %s", job.method, err)
@@ -370,16 +370,20 @@ class IpControlClient:
             raise
         except TvCertificateError as err:
             self.answers = False
-            self._starting_until = window
+            if opens:
+                self.end_starting()
             self._stopped_by = err
             raise
         self._paused_until = 0.0
         self.answers = True
         try:
             return self._result(answer, request_id, job.method)
-        except TokenRejectedError as err:
-            self.answers = False
-            self._stopped_by = err
+        except CommandError as err:
+            if opens and err.code != FAILED:
+                self.end_starting()
+            if isinstance(err, TokenRejectedError):
+                self.answers = False
+                self._stopped_by = err
             raise
 
     def _body(self, request_id: int, job: _Job) -> bytes:

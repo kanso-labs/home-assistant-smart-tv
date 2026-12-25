@@ -1,7 +1,7 @@
 """The power state, and turning the TV on and off."""
 
 import asyncio
-from collections.abc import Coroutine
+from collections.abc import Awaitable
 from typing import Any
 
 import pytest
@@ -35,7 +35,7 @@ async def running_fixture(watched: Watched) -> Watched:
     return watched
 
 
-async def fails(watched: Watched, work: Coroutine[Any, Any, None], key: str) -> None:
+async def fails(watched: Watched, work: Awaitable[None], key: str) -> None:
     """Check that a command fails, and why."""
     with pytest.raises(HomeAssistantError) as caught:
         await watched.clock.run(work)
@@ -137,6 +137,8 @@ async def test_turn_on(standby: Watched, tv: FakeTv) -> None:
     assert standby.state().volume == 10
     assert standby.count("powerControl", **ON) == 1
     assert standby.shown() == [False, True]
+    # From here on, silence is silence again.
+    assert not standby.entry.runtime_data.ip_control.is_starting
 
 
 async def test_turn_on_repeats(standby: Watched, tv: FakeTv) -> None:
@@ -304,6 +306,48 @@ async def test_turn_on_while_turning_off(running: Watched, tv: FakeTv) -> None:
     assert running.shown() == [False, True]
 
 
+async def test_lost_read_is_no_reason_to_turn_on(running: Watched, tv: FakeTv) -> None:
+    """REST answers for an IP Control read that got lost: nothing is sent, and nothing shown."""
+    tv.script["powerControl"] = [SILENT]
+    await running.clock.run(running.coordinator.async_turn_on())
+    assert running.count("powerControl", **ON) == 0
+    assert running.seen == []
+
+
+async def test_turn_on_when_nothing_answers(running: Watched, tv: FakeTv) -> None:
+    """Then `powerOn` is sent, in case the TV is off, but it is not shown as off for it."""
+    tv.script["powerControl"] = [SILENT]
+    tv.rest_script = [Reply(error=refused())] * 2
+    await running.clock.run(running.coordinator.async_turn_on())
+    assert running.count("powerControl", **ON) == 1
+    assert set(running.shown()) == {True}
+
+
+async def test_lost_read_while_starting(standby: Watched, tv: FakeTv) -> None:
+    """A TV that said it is on stays so when a read is lost and REST is still behind."""
+    tv.script["getTVStates"] = [FAILED] * 4
+    turning_on = asyncio.ensure_future(standby.coordinator.async_turn_on())
+    await standby.clock.advance(2)
+    assert standby.state().is_on is True
+    tv.device = device_answer(PowerState="standby")
+    tv.script["powerControl"] = [SILENT]
+    await standby.clock.run(turning_on)
+    assert standby.shown() == [False, True]
+
+
+async def test_poll_does_not_undo_a_command(running: Watched, tv: FakeTv) -> None:
+    """A poll whose second look ends after a command began leaves the state to the command."""
+    tv.switch(on=False)
+    tv.turns_on_after = 5
+    polling = asyncio.ensure_future(running.coordinator.async_refresh())
+    await running.clock.advance(0.5)
+    turning_on = asyncio.ensure_future(running.coordinator.async_turn_on())
+    await running.clock.advance(1.5)
+    assert polling.done()
+    assert running.power() is TvPower.TURNING_ON
+    await running.clock.run(turning_on)
+
+
 async def test_two_at_once(running: Watched, tv: FakeTv) -> None:
     """Two that start on the same stale state send one command."""
     tv.power = "powerOff"
@@ -393,6 +437,23 @@ async def test_turn_off_into_silence(running: Watched, tv: FakeTv) -> None:
     assert running.power() is TvPower.STANDBY
 
 
+async def test_silence_counts_from_the_last_on(running: Watched, tv: FakeTv) -> None:
+    """Five seconds of silence are off, and a TV that says "on" in between starts them again."""
+    tv.turns_off_after = None
+    turning_off = asyncio.ensure_future(running.coordinator.async_turn_off())
+    await running.clock.advance(0.5)
+    tv.ip_reply = Reply(error=refused())
+    await running.clock.advance(3)
+    tv.ip_reply = None
+    await running.clock.advance(1.2)
+    tv.ip_reply = Reply(error=refused())
+    await running.clock.advance(3.5)
+    assert running.power() is TvPower.TURNING_OFF
+    await running.clock.advance(2.5)
+    assert turning_off.done()
+    assert running.power() is TvPower.STANDBY
+
+
 @pytest.mark.parametrize(
     ("reply", "key"), [(Reply(error=refused()), "no_connection"), (Reply.json({"error": FAILED}), "refused")]
 )
@@ -406,11 +467,38 @@ async def test_turn_off_refused(running: Watched, tv: FakeTv, reply: Reply, key:
 async def test_unload_while_turning_on(standby: Watched, tv: FakeTv) -> None:
     """Unloading ends the wait, tells whoever waits, and leaves nothing behind."""
     tv.turns_on_after = None
-    turning_on = asyncio.ensure_future(standby.coordinator.async_turn_on())
+    coordinator = standby.coordinator
+    turning_on = asyncio.ensure_future(coordinator.async_turn_on())
     await standby.clock.advance(5)
     assert await standby.clock.run(standby.hass.config_entries.async_unload(standby.entry.entry_id))
-    await fails(standby, asyncio.wait_for(turning_on, 1), "no_connection")
+    await fails(standby, asyncio.wait_for(turning_on, 1), "interrupted")
+    assert coordinator.power.state is TvPower.UNKNOWN
     assert not [task for task in asyncio.all_tasks() if "smart_tv" in task.get_name()]
     asked = len(tv.requests)
     await standby.clock.advance(120)
     assert len(tv.requests) == asked
+
+
+async def test_close_waits_for_the_command(standby: Watched, tv: FakeTv) -> None:
+    """The coordinator ends the command itself, and is closed only once it has ended."""
+    tv.turns_on_after = None
+    turning_on = asyncio.ensure_future(standby.coordinator.async_turn_on())
+    await standby.clock.advance(5)
+    await standby.coordinator.async_close()
+    assert not [task for task in asyncio.all_tasks() if "power on" in task.get_name()]
+    await fails(standby, turning_on, "interrupted")
+
+
+async def test_unload_sends_no_waiting_power_on(running: Watched, tv: FakeTv) -> None:
+    """A `turn_on` that waits for the TV to turn off is given up, not sent, by an unload."""
+    tv.turns_off_after = None
+    await running.clock.run(running.coordinator.async_set_volume(20))
+    turning_off = asyncio.ensure_future(running.coordinator.async_turn_off())
+    await running.clock.advance(0.5)
+    turning_on = asyncio.ensure_future(running.coordinator.async_turn_on())
+    await running.clock.advance(0.2)
+    assert await running.clock.run(running.hass.config_entries.async_unload(running.entry.entry_id))
+    await fails(running, turning_off, "interrupted")
+    await fails(running, turning_on, "interrupted")
+    await running.clock.advance(30)
+    assert running.count("powerControl", **ON) == 0

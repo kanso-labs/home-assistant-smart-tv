@@ -96,6 +96,7 @@ async def server(tmp_path: Path) -> AsyncGenerator[TlsServer]:
                     writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (len(answer), answer))
                     await writer.drain()
         except ConnectionError, ssl.SSLError:
+            # The client hung up, as it should. What counts is noted below.
             pass
         finally:
             tls.open -= 1

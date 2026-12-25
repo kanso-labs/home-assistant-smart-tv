@@ -61,5 +61,7 @@ rules:
   stale-devices: todo
   # Platinum
   async-dependency: done
+  # The clients take a session. REST gets Home Assistant's own; IP Control needs one
+  # that keeps no connection open, which session.py makes and explains.
   inject-websession: done
   strict-typing: done

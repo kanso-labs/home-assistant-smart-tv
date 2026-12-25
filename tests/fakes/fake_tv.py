@@ -10,6 +10,7 @@ Home Assistant's own `aioclient_mock` uses, but with every argument visible.
 
 import asyncio
 import json
+import math
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from types import SimpleNamespace
@@ -25,6 +26,10 @@ MAC = "00:00:5E:00:53:02"
 SERIAL = "SERIAL0002"
 TOKEN = "FAKE-TV-ACCESS"
 FINGERPRINT = bytes(range(32))
+
+# Measured on the Q70C, round C of V1 in docs/protocol.md.
+SILENT_FOR = 8.6
+REST_IS_LATER = 11
 
 FAILED = {"code": -32002, "data": "Failed", "message": "Server error"}
 METHOD_NOT_FOUND = {"code": -32601, "message": "Method not found"}
@@ -146,7 +151,8 @@ class FakeTv:
     turns_on_after: float | None = 0
     turns_off_after: float | None = 0
     # Set for a TV that turns on without answering `powerOn`, and is gone from the
-    # network this long meanwhile, as the Q70C does.
+    # network this long meanwhile, as the Q70C does: requests time out at first, and
+    # are refused later. REST is back later than IP Control.
     restarts_for: float | None = None
 
     requests: list[Request] = field(default_factory=list)
@@ -154,7 +160,8 @@ class FakeTv:
     calls: list[tuple[str, Json]] = field(default_factory=list)
     _busy: bool = False
     _switches: list[tuple[float, bool]] = field(default_factory=list)
-    _away_until: float = 0
+    _silent_until: float = 0
+    _away_until: float = -math.inf
 
     def switch(self, *, on: bool, after: float | None = 0) -> None:
         """Turn the TV on or off, as its own remote would, now or later."""
@@ -191,13 +198,20 @@ class FakeTv:
         self.requests.append(request)
         await asyncio.sleep(0)
         self._catch_up()
-        if asyncio.get_running_loop().time() < self._away_until:
-            raise refused()
         async with asyncio.timeout(options["timeout"].total):
+            await self._be_away(request)
             reply = await self.handler(request)(request)
         if reply.error is not None:
             raise reply.error
         return cast(aiohttp.ClientResponse, _FakeResponse(reply))
+
+    async def _be_away(self, request: Request) -> None:
+        """Fail a request that comes while the TV's network services restart."""
+        now = asyncio.get_running_loop().time()
+        if now < self._silent_until:
+            await asyncio.sleep(1000)
+        if now < self._away_until + (REST_IS_LATER if request.url.port == 8001 else 0):
+            raise refused()
 
     def handler(self, request: Request) -> Handler:
         """The interface that a request is for."""
@@ -259,6 +273,7 @@ class FakeTv:
         if token not in self.tokens:
             return self._envelope(call, error=UNAUTHORIZED)
         if params.get("power") == "powerOn" and self.restarts_for is not None:
+            self._silent_until = asyncio.get_running_loop().time() + SILENT_FOR
             self._away_until = asyncio.get_running_loop().time() + self.restarts_for
             self.switch(on=True)
             await asyncio.sleep(1000)
