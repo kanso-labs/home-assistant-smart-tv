@@ -1,7 +1,7 @@
 """The Smart TV integration: a Samsung TV on the local network, with no cloud."""
 
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
-from homeassistant.core import Event, HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 
 from .runtime import SmartTvConfigEntry, create_runtime
 
@@ -18,11 +18,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartTvConfigEntry) -> b
     # Before anything that can fail: a setup that does not finish calls it too.
     entry.async_on_unload(runtime.async_close)
 
+    stopped = False
+
     async def async_stop(_: Event) -> None:
         """Close it with Home Assistant too, which unloads no entry when it stops."""
+        nonlocal stopped
+        stopped = True
         await runtime.async_close()
 
-    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, async_stop))
+    stop_listening = hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, async_stop)
+
+    @callback
+    def async_stop_listening() -> None:
+        # A listener that has been called is gone, and removing it is logged as an error.
+        if not stopped:
+            stop_listening()
+
+    entry.async_on_unload(async_stop_listening)
     await runtime.coordinator.async_config_entry_first_refresh()
     entry.runtime_data = runtime
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
