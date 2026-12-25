@@ -5,9 +5,13 @@ from collections.abc import AsyncGenerator
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.const import CONF_ACCESS_TOKEN, CONF_HOST, CONF_MAC, CONF_MODEL, CONF_MODEL_ID
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
+from custom_components.smart_tv.const import CONF_FINGERPRINT, CONF_FIRMWARE, DOMAIN
 from tests.fakes.clock import Clock
-from tests.fakes.fake_tv import FakeTv
+from tests.fakes.fake_tv import FINGERPRINT, HOST, MAC, TOKEN, UUID, FakeTv
 
 
 @pytest.fixture
@@ -22,3 +26,29 @@ async def clock(freezer: FrozenDateTimeFactory) -> AsyncGenerator[Clock]:
     loop = asyncio.get_running_loop()
     yield Clock(loop, freezer)
     del loop.time
+
+
+@pytest.fixture
+def network(aioclient_mock: AiohttpClientMocker, tv: FakeTv) -> FakeTv:
+    """The TV, at the other end of every session Home Assistant hands out."""
+    aioclient_mock.match_request = tv.request  # type: ignore[method-assign]
+    return tv
+
+
+@pytest.fixture
+def entry() -> MockConfigEntry:
+    """A config entry as the flow creates it for the fake TV."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title="Fake TV",
+        unique_id=UUID,
+        data={
+            CONF_ACCESS_TOKEN: TOKEN,
+            CONF_FINGERPRINT: FINGERPRINT.hex(),
+            CONF_FIRMWARE: "T-FAKE-0001.0",
+            CONF_HOST: HOST,
+            CONF_MAC: MAC.lower(),
+            CONF_MODEL: "QN55FAKE",
+            CONF_MODEL_ID: "23_FAKE_QTV",
+        },
+    )

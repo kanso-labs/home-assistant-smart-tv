@@ -3,3 +3,7 @@
 from typing import Final
 
 DOMAIN: Final = "smart_tv"
+
+# In the config entry's data, beside Home Assistant's own names.
+CONF_FINGERPRINT: Final = "fingerprint"
+CONF_FIRMWARE: Final = "firmware"
