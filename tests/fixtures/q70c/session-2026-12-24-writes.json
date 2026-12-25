@@ -1,0 +1,1230 @@
+{
+  "calls": [
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "power": "powerOn"
+        }
+      },
+      "error": null,
+      "method": "powerControl",
+      "params": {},
+      "took": 1.032,
+      "utc": "2026-12-24T00:46:23Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "inputSource": "TV",
+          "mute": "muteOff",
+          "pictureMode": "FilmmakerMode",
+          "pictureSize": "16:9",
+          "soundMode": "ExternalStandard",
+          "speakerSelect": "optical",
+          "volume": 0
+        }
+      },
+      "error": null,
+      "method": "getTVStates",
+      "params": {},
+      "took": 0.963,
+      "utc": "2026-12-24T00:46:32Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "brightness": 0,
+          "color": 25,
+          "contrast": 45,
+          "sharpness": 0,
+          "tint": 0
+        }
+      },
+      "error": null,
+      "method": "getVideoStates",
+      "params": {},
+      "took": 0.607,
+      "utc": "2026-12-24T00:46:34Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "soundMode": "ExternalStandard"
+        }
+      },
+      "error": null,
+      "method": "soundModeControl",
+      "params": {},
+      "took": 0.602,
+      "utc": "2026-12-24T00:46:48Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "speakerSelect": "AudioOut/Optical"
+        }
+      },
+      "error": null,
+      "method": "speakerSelectControl",
+      "params": {},
+      "took": 0.674,
+      "utc": "2026-12-24T00:46:50Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "pictureMode": "FilmmakerMode"
+        }
+      },
+      "error": null,
+      "method": "pictureModeControl",
+      "params": {},
+      "took": 0.643,
+      "utc": "2026-12-24T00:46:51Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "backlight": 34
+        }
+      },
+      "error": null,
+      "method": "backlightControl",
+      "params": {},
+      "took": 0.653,
+      "utc": "2026-12-24T00:46:53Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "FWVersion": "T-PTMLCUABC-0090-2220.4",
+          "modelID": "23_PTML_QTV_T09",
+          "serialNumber": "SERIAL0001"
+        }
+      },
+      "error": null,
+      "method": "getDeviceInformation",
+      "params": {},
+      "took": 0.605,
+      "utc": "2026-12-24T00:46:55Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "inputSource": "TV",
+          "mute": "muteOff",
+          "pictureMode": "FilmmakerMode",
+          "pictureSize": "16:9",
+          "soundMode": "ExternalStandard",
+          "speakerSelect": "optical",
+          "volume": 0
+        }
+      },
+      "error": null,
+      "method": "getTVStates",
+      "params": {},
+      "took": 0.907,
+      "utc": "2026-12-24T00:48:20Z"
+    },
+    {
+      "answer": {
+        "error": {
+          "code": -32002,
+          "data": "Failed",
+          "message": "Server error"
+        },
+        "id": "1",
+        "jsonrpc": "2.0"
+      },
+      "error": null,
+      "method": "directVolumeControl",
+      "params": {
+        "volume": 1
+      },
+      "took": 0.608,
+      "utc": "2026-12-24T00:48:22Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "inputSource": "TV",
+          "mute": "muteOff",
+          "pictureMode": "FilmmakerMode",
+          "pictureSize": "16:9",
+          "soundMode": "ExternalStandard",
+          "speakerSelect": "optical",
+          "volume": 0
+        }
+      },
+      "error": null,
+      "method": "getTVStates",
+      "params": {},
+      "took": 1.021,
+      "utc": "2026-12-24T00:48:26Z"
+    },
+    {
+      "answer": {
+        "error": {
+          "code": -32002,
+          "data": "Failed",
+          "message": "Server error"
+        },
+        "id": "1",
+        "jsonrpc": "2.0"
+      },
+      "error": null,
+      "method": "directVolumeControl",
+      "params": {
+        "volume": 0
+      },
+      "took": 0.603,
+      "utc": "2026-12-24T00:48:29Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "control": "volumeUp"
+        }
+      },
+      "error": null,
+      "method": "volumeUpDnControl",
+      "params": {
+        "control": "volumeUp"
+      },
+      "took": 0.611,
+      "utc": "2026-12-24T00:48:33Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "inputSource": "TV",
+          "mute": "muteOff",
+          "pictureMode": "FilmmakerMode",
+          "pictureSize": "16:9",
+          "soundMode": "ExternalStandard",
+          "speakerSelect": "optical",
+          "volume": 0
+        }
+      },
+      "error": null,
+      "method": "getTVStates",
+      "params": {},
+      "took": 0.968,
+      "utc": "2026-12-24T00:48:37Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "control": "volumeDn"
+        }
+      },
+      "error": null,
+      "method": "volumeUpDnControl",
+      "params": {
+        "control": "volumeDn"
+      },
+      "took": 0.671,
+      "utc": "2026-12-24T00:48:39Z"
+    },
+    {
+      "answer": {
+        "error": {
+          "code": -32002,
+          "data": "Failed",
+          "message": "Server error"
+        },
+        "id": "1",
+        "jsonrpc": "2.0"
+      },
+      "error": null,
+      "method": "muteControl",
+      "params": {
+        "mute": "muteOn"
+      },
+      "took": 0.603,
+      "utc": "2026-12-24T00:48:43Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "inputSource": "TV",
+          "mute": "muteOff",
+          "pictureMode": "FilmmakerMode",
+          "pictureSize": "16:9",
+          "soundMode": "ExternalStandard",
+          "speakerSelect": "optical",
+          "volume": 0
+        }
+      },
+      "error": null,
+      "method": "getTVStates",
+      "params": {},
+      "took": 1.309,
+      "utc": "2026-12-24T00:48:47Z"
+    },
+    {
+      "answer": {
+        "error": {
+          "code": -32002,
+          "data": "Failed",
+          "message": "Server error"
+        },
+        "id": "1",
+        "jsonrpc": "2.0"
+      },
+      "error": null,
+      "method": "muteControl",
+      "params": {
+        "mute": "muteOff"
+      },
+      "took": 0.67,
+      "utc": "2026-12-24T00:48:50Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "inputSource": "TV",
+          "mute": "muteOff",
+          "pictureMode": "FilmmakerMode",
+          "pictureSize": "16:9",
+          "soundMode": "ExternalStandard",
+          "speakerSelect": "optical",
+          "volume": 0
+        }
+      },
+      "error": null,
+      "method": "getTVStates",
+      "params": {},
+      "took": 0.957,
+      "utc": "2026-12-24T00:48:53Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "inputSource": "HDMI1"
+        }
+      },
+      "error": null,
+      "method": "inputSourceControl",
+      "params": {
+        "inputSource": "HDMI1"
+      },
+      "took": 0.676,
+      "utc": "2026-12-24T00:50:43Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "inputSource": "HDMI1",
+          "mute": "muteOff",
+          "pictureMode": "FilmmakerMode",
+          "pictureSize": "16:9",
+          "soundMode": "ExternalStandard",
+          "speakerSelect": "optical",
+          "volume": 0
+        }
+      },
+      "error": null,
+      "method": "getTVStates",
+      "params": {},
+      "took": 1.067,
+      "utc": "2026-12-24T00:50:48Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "inputSource": "HDMI2"
+        }
+      },
+      "error": null,
+      "method": "inputSourceControl",
+      "params": {
+        "inputSource": "HDMI2"
+      },
+      "took": 0.603,
+      "utc": "2026-12-24T00:50:49Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "inputSource": "HDMI2",
+          "mute": "muteOff",
+          "pictureMode": "FilmmakerMode",
+          "pictureSize": "16:9",
+          "soundMode": "ExternalStandard",
+          "speakerSelect": "optical",
+          "volume": 0
+        }
+      },
+      "error": null,
+      "method": "getTVStates",
+      "params": {},
+      "took": 1.002,
+      "utc": "2026-12-24T00:50:54Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "inputSource": "HDMI3"
+        }
+      },
+      "error": null,
+      "method": "inputSourceControl",
+      "params": {
+        "inputSource": "HDMI3"
+      },
+      "took": 0.638,
+      "utc": "2026-12-24T00:50:54Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "inputSource": "HDMI3",
+          "mute": "muteOff",
+          "pictureMode": "FilmmakerMode",
+          "pictureSize": "16:9",
+          "soundMode": "ExternalStandard",
+          "speakerSelect": "optical",
+          "volume": 0
+        }
+      },
+      "error": null,
+      "method": "getTVStates",
+      "params": {},
+      "took": 1.08,
+      "utc": "2026-12-24T00:50:59Z"
+    },
+    {
+      "answer": {
+        "error": {
+          "code": -32002,
+          "data": "Failed",
+          "message": "Server error"
+        },
+        "id": "1",
+        "jsonrpc": "2.0"
+      },
+      "error": null,
+      "method": "inputSourceControl",
+      "params": {
+        "inputSource": "HDMI4"
+      },
+      "took": 0.959,
+      "utc": "2026-12-24T00:51:00Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "inputSource": "HDMI3",
+          "mute": "muteOff",
+          "pictureMode": "FilmmakerMode",
+          "pictureSize": "16:9",
+          "soundMode": "ExternalStandard",
+          "speakerSelect": "optical",
+          "volume": 0
+        }
+      },
+      "error": null,
+      "method": "getTVStates",
+      "params": {},
+      "took": 1.115,
+      "utc": "2026-12-24T00:51:06Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "inputSource": "TV"
+        }
+      },
+      "error": null,
+      "method": "inputSourceControl",
+      "params": {
+        "inputSource": "TV"
+      },
+      "took": 0.821,
+      "utc": "2026-12-24T00:51:06Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "inputSource": "TV",
+          "mute": "muteOff",
+          "pictureMode": "FilmmakerMode",
+          "pictureSize": "16:9",
+          "soundMode": "ExternalStandard",
+          "speakerSelect": "optical",
+          "volume": 0
+        }
+      },
+      "error": null,
+      "method": "getTVStates",
+      "params": {},
+      "took": 2.452,
+      "utc": "2026-12-24T00:51:13Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "remoteKey": "firstScreen"
+        }
+      },
+      "error": null,
+      "method": "remoteKeyControl",
+      "params": {
+        "remoteKey": "firstScreen"
+      },
+      "took": 0.76,
+      "utc": "2026-12-24T00:58:14Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "remoteKey": "cursorRight"
+        }
+      },
+      "error": null,
+      "method": "remoteKeyControl",
+      "params": {
+        "remoteKey": "cursorRight"
+      },
+      "took": 0.618,
+      "utc": "2026-12-24T00:58:19Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "remoteKey": "cursorLeft"
+        }
+      },
+      "error": null,
+      "method": "remoteKeyControl",
+      "params": {
+        "remoteKey": "cursorLeft"
+      },
+      "took": 0.655,
+      "utc": "2026-12-24T00:58:24Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "remoteKey": "cursorDn"
+        }
+      },
+      "error": null,
+      "method": "remoteKeyControl",
+      "params": {
+        "remoteKey": "cursorDn"
+      },
+      "took": 0.63,
+      "utc": "2026-12-24T00:58:29Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "remoteKey": "cursorUp"
+        }
+      },
+      "error": null,
+      "method": "remoteKeyControl",
+      "params": {
+        "remoteKey": "cursorUp"
+      },
+      "took": 0.675,
+      "utc": "2026-12-24T00:58:34Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "remoteKey": "return"
+        }
+      },
+      "error": null,
+      "method": "remoteKeyControl",
+      "params": {
+        "remoteKey": "return"
+      },
+      "took": 0.625,
+      "utc": "2026-12-24T00:58:39Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "remoteKey": "menu"
+        }
+      },
+      "error": null,
+      "method": "remoteKeyControl",
+      "params": {
+        "remoteKey": "menu"
+      },
+      "took": 0.618,
+      "utc": "2026-12-24T00:58:44Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "remoteKey": "exit"
+        }
+      },
+      "error": null,
+      "method": "remoteKeyControl",
+      "params": {
+        "remoteKey": "exit"
+      },
+      "took": 0.615,
+      "utc": "2026-12-24T00:58:49Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "remoteKey": "exit"
+        }
+      },
+      "error": null,
+      "method": "remoteKeyControl",
+      "params": {
+        "remoteKey": "exit"
+      },
+      "took": 0.622,
+      "utc": "2026-12-24T00:58:54Z"
+    },
+    {
+      "answer": {
+        "id": "1",
+        "jsonrpc": "2.0",
+        "result": {
+          "inputSource": "HDMI2",
+          "mute": "muteOff",
+          "pictureMode": "Gen_327705",
+          "pictureSize": "16:9",
+          "soundMode": "ExternalStandard",
+          "speakerSelect": "optical",
+          "volume": 0
+        }
+      },
+      "error": null,
+      "method": "getTVStates",
+      "params": {},
+      "took": 0.963,
+      "utc": "2026-12-24T00:58:59Z"
+    },
+    {
+      "answer": {
+        "result": {
+          "speakerSelect": "AudioOut/Optical"
+        }
+      },
+      "error": null,
+      "method": "speakerSelectControl",
+      "params": {},
+      "took": 0.609,
+      "utc": "2026-12-24T01:06:02Z"
+    },
+    {
+      "answer": {
+        "result": {
+          "speakerSelect": "AudioOut/Optical"
+        }
+      },
+      "error": null,
+      "method": "speakerSelectControl",
+      "params": {
+        "speakerSelect": "AudioOut/Optical"
+      },
+      "took": 0.659,
+      "utc": "2026-12-24T01:06:05Z"
+    },
+    {
+      "answer": {
+        "result": {
+          "speakerSelect": "Internal"
+        }
+      },
+      "error": null,
+      "method": "speakerSelectControl",
+      "params": {
+        "speakerSelect": "Internal"
+      },
+      "took": 1.019,
+      "utc": "2026-12-24T01:06:08Z"
+    },
+    {
+      "answer": {
+        "result": {
+          "speakerSelect": "Internal"
+        }
+      },
+      "error": null,
+      "method": "speakerSelectControl",
+      "params": {},
+      "took": 0.627,
+      "utc": "2026-12-24T01:06:12Z"
+    },
+    {
+      "answer": {
+        "result": {
+          "inputSource": "HDMI1",
+          "mute": "muteOff",
+          "pictureMode": "Game",
+          "pictureSize": "16:9",
+          "soundMode": "Game",
+          "speakerSelect": "internal",
+          "volume": 0
+        }
+      },
+      "error": null,
+      "method": "getTVStates",
+      "params": {},
+      "took": 1.121,
+      "utc": "2026-12-24T01:06:15Z"
+    },
+    {
+      "answer": {
+        "result": {
+          "soundMode": "Game"
+        }
+      },
+      "error": null,
+      "method": "soundModeControl",
+      "params": {},
+      "took": 0.613,
+      "utc": "2026-12-24T01:06:18Z"
+    },
+    {
+      "answer": {
+        "result": {
+          "soundMode": "Game"
+        }
+      },
+      "error": null,
+      "method": "soundModeControl",
+      "params": {
+        "soundMode": "Game"
+      },
+      "took": 0.618,
+      "utc": "2026-12-24T01:06:21Z"
+    },
+    {
+      "answer": {
+        "result": {
+          "volume": 1
+        }
+      },
+      "error": null,
+      "method": "directVolumeControl",
+      "params": {
+        "volume": 1
+      },
+      "took": 0.612,
+      "utc": "2026-12-24T01:06:23Z"
+    },
+    {
+      "answer": {
+        "result": {
+          "inputSource": "HDMI1",
+          "mute": "muteOff",
+          "pictureMode": "Game",
+          "pictureSize": "16:9",
+          "soundMode": "Game",
+          "speakerSelect": "internal",
+          "volume": 1
+        }
+      },
+      "error": null,
+      "method": "getTVStates",
+      "params": {},
+      "took": 0.967,
+      "utc": "2026-12-24T01:06:26Z"
+    },
+    {
+      "answer": {
+        "result": {
+          "volume": 0
+        }
+      },
+      "error": null,
+      "method": "directVolumeControl",
+      "params": {
+        "volume": 0
+      },
+      "took": 0.614,
+      "utc": "2026-12-24T01:06:29Z"
+    },
+    {
+      "answer": {
+        "result": {
+          "mute": "muteOn"
+        }
+      },
+      "error": null,
+      "method": "muteControl",
+      "params": {
+        "mute": "muteOn"
+      },
+      "took": 0.612,
+      "utc": "2026-12-24T01:06:31Z"
+    },
+    {
+      "answer": {
+        "result": {
+          "mute": "muteOff"
+        }
+      },
+      "error": null,
+      "method": "muteControl",
+      "params": {
+        "mute": "muteOff"
+      },
+      "took": 0.632,
+      "utc": "2026-12-24T01:06:34Z"
+    },
+    {
+      "answer": {
+        "result": {
+          "inputSource": "HDMI1",
+          "mute": "muteOff",
+          "pictureMode": "Game",
+          "pictureSize": "16:9",
+          "soundMode": "Game",
+          "speakerSelect": "internal",
+          "volume": 0
+        }
+      },
+      "error": null,
+      "method": "getTVStates",
+      "params": {},
+      "took": 0.954,
+      "utc": "2026-12-24T01:06:37Z"
+    },
+    {
+      "answer": {
+        "result": {
+          "speakerSelect": "AudioOut/Optical"
+        }
+      },
+      "error": null,
+      "method": "speakerSelectControl",
+      "params": {
+        "speakerSelect": "AudioOut/Optical"
+      },
+      "took": 0.722,
+      "utc": "2026-12-24T01:06:40Z"
+    },
+    {
+      "answer": {
+        "result": {
+          "speakerSelect": "AudioOut/Optical"
+        }
+      },
+      "error": null,
+      "method": "speakerSelectControl",
+      "params": {},
+      "took": 0.598,
+      "utc": "2026-12-24T01:06:44Z"
+    },
+    {
+      "answer": {
+        "result": {
+          "inputSource": "HDMI1",
+          "mute": "muteOff",
+          "pictureMode": "Game",
+          "pictureSize": "16:9",
+          "soundMode": "ExternalGame",
+          "speakerSelect": "optical",
+          "volume": 0
+        }
+      },
+      "error": null,
+      "method": "getTVStates",
+      "params": {},
+      "took": 0.963,
+      "utc": "2026-12-24T01:06:47Z"
+    }
+  ],
+  "captured": "2026-12-24",
+  "note": "Every IP Control call of the supervised session of 2026-12-24 that is not a power command, from the probe logs. calls: utc, method, params (the token left out), the answer as received and took, the seconds the call took over the VPN. The serial number is replaced. Calls from 01:06 are the speaker probe of step 7, whose log kept only the result. samples: reads of getTVStates, pictureModeControl and getVideoStates taken every few seconds during steps 6 and 7; an entry with code is a refused getTVStates.",
+  "samples": [
+    {
+      "inputSource": "HDMI2",
+      "mute": "muteOff",
+      "pictureMode": "Gen_327705",
+      "pictureSize": "16:9",
+      "pm_read": {
+        "pictureMode": "Gen_327705"
+      },
+      "soundMode": "ExternalStandard",
+      "speakerSelect": "optical",
+      "utc": "2026-12-24T00:59:34Z",
+      "video": {
+        "brightness": 0,
+        "color": 25,
+        "contrast": 45,
+        "sharpness": 0,
+        "tint": 0
+      },
+      "volume": 0
+    },
+    {
+      "inputSource": "HDMI2",
+      "mute": "muteOff",
+      "pictureMode": "FilmmakerMode",
+      "pictureSize": "16:9",
+      "pm_read": {
+        "pictureMode": "FilmmakerMode"
+      },
+      "soundMode": "ExternalStandard",
+      "speakerSelect": "optical",
+      "utc": "2026-12-24T01:00:09Z",
+      "video": {
+        "brightness": 0,
+        "color": 25,
+        "contrast": 45,
+        "sharpness": 0,
+        "tint": 0
+      },
+      "volume": 0
+    },
+    {
+      "inputSource": "HDMI2",
+      "mute": "muteOff",
+      "pictureMode": "Gen_327705",
+      "pictureSize": "16:9",
+      "pm_read": {
+        "pictureMode": "Gen_327705"
+      },
+      "soundMode": "ExternalStandard",
+      "speakerSelect": "optical",
+      "utc": "2026-12-24T01:02:26Z",
+      "video": {
+        "brightness": 0,
+        "color": 25,
+        "contrast": 45,
+        "sharpness": 0,
+        "tint": 0
+      },
+      "volume": 0
+    },
+    {
+      "inputSource": "HDMI1",
+      "mute": "muteOff",
+      "pictureMode": "FilmmakerMode",
+      "pictureSize": "16:9",
+      "pm_read": {
+        "pictureMode": "FilmmakerMode"
+      },
+      "soundMode": "ExternalStandard",
+      "speakerSelect": "optical",
+      "utc": "2026-12-24T01:02:35Z",
+      "video": {
+        "brightness": 0,
+        "color": 25,
+        "contrast": 45,
+        "sharpness": 0,
+        "tint": 0
+      },
+      "volume": 0
+    },
+    {
+      "inputSource": "HDMI1",
+      "mute": "muteOff",
+      "pictureMode": "Game",
+      "pictureSize": "16:9",
+      "pm_read": {
+        "pictureMode": "Game"
+      },
+      "soundMode": "ExternalGame",
+      "speakerSelect": "optical",
+      "utc": "2026-12-24T01:02:39Z",
+      "video": {
+        "brightness": 0,
+        "color": 30,
+        "contrast": 50,
+        "sharpness": 10,
+        "tint": 0
+      },
+      "volume": 0
+    },
+    {
+      "inputSource": "HDMI1",
+      "mute": "muteOff",
+      "pictureMode": "Gen_327705",
+      "pictureSize": "16:9",
+      "pm_read": {
+        "pictureMode": "Gen_327705"
+      },
+      "soundMode": "ExternalStandard",
+      "speakerSelect": "optical",
+      "utc": "2026-12-24T01:02:46Z",
+      "video": {
+        "brightness": 0,
+        "color": 30,
+        "contrast": 50,
+        "sharpness": 10,
+        "tint": 0
+      },
+      "volume": 0
+    },
+    {
+      "code": -32002,
+      "data": "Failed",
+      "message": "Server error",
+      "pm_read": {
+        "pictureMode": "Game"
+      },
+      "utc": "2026-12-24T01:02:51Z",
+      "video": {
+        "brightness": 0,
+        "color": 30,
+        "contrast": 50,
+        "sharpness": 10,
+        "tint": 0
+      }
+    },
+    {
+      "inputSource": "HDMI1",
+      "mute": "muteOff",
+      "pictureMode": "Game",
+      "pictureSize": "16:9",
+      "pm_read": {
+        "pictureMode": "Game"
+      },
+      "soundMode": "ExternalGame",
+      "speakerSelect": "optical",
+      "utc": "2026-12-24T01:02:55Z",
+      "video": {
+        "brightness": 0,
+        "color": 30,
+        "contrast": 50,
+        "sharpness": 10,
+        "tint": 0
+      },
+      "volume": 0
+    },
+    {
+      "inputSource": "HDMI1",
+      "mute": "muteOff",
+      "pictureMode": "Game",
+      "pictureSize": "16:9",
+      "pm_read": {
+        "pictureMode": "Game"
+      },
+      "soundMode": "Game",
+      "speakerSelect": "internal",
+      "utc": "2026-12-24T01:06:09Z",
+      "video": {
+        "brightness": 0,
+        "color": 30,
+        "contrast": 50,
+        "sharpness": 10,
+        "tint": 0
+      },
+      "volume": 0
+    },
+    {
+      "inputSource": "HDMI1",
+      "mute": "muteOff",
+      "pictureMode": "Game",
+      "pictureSize": "16:9",
+      "pm_read": {
+        "pictureMode": "Game"
+      },
+      "soundMode": "Game",
+      "speakerSelect": "internal",
+      "utc": "2026-12-24T01:06:29Z",
+      "video": {
+        "brightness": 0,
+        "color": 30,
+        "contrast": 50,
+        "sharpness": 10,
+        "tint": 0
+      },
+      "volume": 1
+    },
+    {
+      "inputSource": "HDMI1",
+      "mute": "muteOn",
+      "pictureMode": "Game",
+      "pictureSize": "16:9",
+      "pm_read": {
+        "pictureMode": "Game"
+      },
+      "soundMode": "Game",
+      "speakerSelect": "internal",
+      "utc": "2026-12-24T01:06:34Z",
+      "video": {
+        "brightness": 0,
+        "color": 30,
+        "contrast": 50,
+        "sharpness": 10,
+        "tint": 0
+      },
+      "volume": 0
+    },
+    {
+      "inputSource": "HDMI1",
+      "mute": "muteOff",
+      "pictureMode": "Game",
+      "pictureSize": "16:9",
+      "pm_read": {
+        "pictureMode": "Game"
+      },
+      "soundMode": "Game",
+      "speakerSelect": "internal",
+      "utc": "2026-12-24T01:06:39Z",
+      "video": {
+        "brightness": 0,
+        "color": 30,
+        "contrast": 50,
+        "sharpness": 10,
+        "tint": 0
+      },
+      "volume": 0
+    },
+    {
+      "inputSource": "HDMI1",
+      "mute": "muteOff",
+      "pictureMode": "Game",
+      "pictureSize": "16:9",
+      "pm_read": {
+        "pictureMode": "Game"
+      },
+      "soundMode": "ExternalGame",
+      "speakerSelect": "optical",
+      "utc": "2026-12-24T01:06:44Z",
+      "video": {
+        "brightness": 0,
+        "color": 30,
+        "contrast": 50,
+        "sharpness": 10,
+        "tint": 0
+      },
+      "volume": 0
+    },
+    {
+      "inputSource": "HDMI1",
+      "mute": "muteOff",
+      "pictureMode": "Gen_327705",
+      "pictureSize": "16:9",
+      "pm_read": {
+        "pictureMode": "Gen_327705"
+      },
+      "soundMode": "ExternalStandard",
+      "speakerSelect": "optical",
+      "utc": "2026-12-24T01:07:41Z",
+      "video": {
+        "brightness": 0,
+        "color": 30,
+        "contrast": 50,
+        "sharpness": 10,
+        "tint": 0
+      },
+      "volume": 0
+    },
+    {
+      "inputSource": "TV",
+      "mute": "muteOff",
+      "pictureMode": "Gen_327705",
+      "pictureSize": "16:9",
+      "pm_read": {
+        "pictureMode": "Gen_327705"
+      },
+      "soundMode": "ExternalStandard",
+      "speakerSelect": "optical",
+      "utc": "2026-12-24T01:07:50Z",
+      "video": {
+        "brightness": 0,
+        "color": 30,
+        "contrast": 50,
+        "sharpness": 10,
+        "tint": 0
+      },
+      "volume": 0
+    },
+    {
+      "inputSource": "TV",
+      "mute": "muteOff",
+      "pictureMode": "FilmmakerMode",
+      "pictureSize": "16:9",
+      "pm_read": {
+        "pictureMode": "FilmmakerMode"
+      },
+      "soundMode": "ExternalStandard",
+      "speakerSelect": "optical",
+      "utc": "2026-12-24T01:08:00Z",
+      "video": {
+        "brightness": 0,
+        "color": 25,
+        "contrast": 45,
+        "sharpness": 0,
+        "tint": 0
+      },
+      "volume": 0
+    }
+  ]
+}
