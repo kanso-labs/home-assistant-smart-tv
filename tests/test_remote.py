@@ -1,6 +1,8 @@
 """The remote, through Home Assistant's actions."""
 
 import asyncio
+import re
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -64,6 +66,12 @@ async def test_both_names(running: Watched, tv: FakeTv) -> None:
     await running.act("remote", "send_command", command=["KEY_HOME", "firstScreen", "KEY_ENTER"])
     assert pressed(tv) == ["firstScreen", "firstScreen", "enter"]
     assert len(set(KEYS.values())) == len(KEYS)
+
+
+def test_readme_lists_the_keys() -> None:
+    """All of them, and no other."""
+    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    assert set(re.findall(r"KEY_\w+", readme)) == set(KEYS)
 
 
 async def test_repeats_and_delay(running: Watched, tv: FakeTv) -> None:

@@ -117,3 +117,9 @@ its expected result; tick it with the kind of evidence it rests on, as
       errors; with the profile in English, no Portuguese.
 - [ ] The Portuguese names of the TV's menus and buttons are the ones the TV
       shows.
+
+## README
+
+- [ ] Followed from the start by somebody who has not set the integration up
+      before: every menu, on the TV and in Home Assistant, is where it says.
+- [ ] After **Removal**, the TV's list of devices has no Home Assistant.
