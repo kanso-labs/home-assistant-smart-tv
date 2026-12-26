@@ -23,11 +23,11 @@ planned, on the
 
 ## Supported TVs
 
-| TV                                   | State                                                      |
-| ------------------------------------ | ---------------------------------------------------------- |
-| Q70C, 2023 (`QN65Q70CAGXZD`)         | Measured by this project; the integration is written on it |
-| Other Samsung TVs with **IP Remote** | Should work, and nobody has told us yet                    |
-| Samsung TVs without Tizen            | Not supported                                              |
+| TV                                   | State                                                                                                                       |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Q70C, 2023 (`QN65Q70CAGXZD`)         | What the integration is written from: we measured how this TV answers. Nobody has set the integration up with a real TV yet |
+| Other Samsung TVs with **IP Remote** | Should work, and nobody has told us yet                                                                                     |
+| Samsung TVs without Tizen            | Not supported                                                                                                               |
 
 If the TV's menu has no **IP Remote** (step 1 below), the model may not have IP
 Control, and this integration cannot control it. If you try another model,
@@ -41,14 +41,16 @@ It needs Home Assistant 2026.12 or later.
 ### Prepare the TV
 
 1. On the TV, open **Settings > All Settings > Connection > Network > Expert
-   Settings**. Turn on **Power On with Mobile**, and then **IP Remote**.
+   Settings**. Turn on **Power On with Mobile**, and then **IP Remote**, which
+   may appear only once the first is on.
 2. Connect the TV to the same network as Home Assistant. An address that does
    not change is best; most routers can reserve one.
 3. Is another system controlling this TV, such as another integration? Some TVs
    keep only one permission for IP Control, and giving it to Home Assistant
-   signs the other system out. If you want both, find the other system's access
-   token: the setup can use it instead of asking for a new one. Have only one of
-   them running at a time, because they can disturb each other's connections.
+   signs the other system out. See
+   [Coming from another integration](#coming-from-another-integration).
+
+<!-- ha-marketplace:exclude-start -->
 
 ### Install the integration
 
@@ -58,6 +60,8 @@ Or add it by hand: under **Settings > Marketplace**, select **Add from link**
 and enter `kanso-labs/home-assistant-smart-tv`. Then install **Smart TV**. Home
 Assistant asks you to connect a GitHub account the first time that you add a
 repository from a link.
+
+<!-- ha-marketplace:exclude-end -->
 
 ### Add the TV
 
@@ -80,6 +84,21 @@ What the setup asks for:
 | **Access token** | Under **Use an existing access token**. An IP Control token that the TV already gave to another system. Optional: with it, the TV asks nothing; without it, the TV is asked for one. |
 
 There are no options to set afterwards.
+
+### Coming from another integration
+
+- **Everything here is new.** The entities are other ones, so your automations,
+  dashboards and history do not come along. Change the automations and
+  dashboards to the new entities by hand.
+- **Not here yet**: apps, picture and sound settings, and holding a key down. If
+  you need one of these, stay with what you have for now.
+- **Disable the other integration's entry for this TV**, because two systems can
+  disturb each other's connections. Do not delete it until this one works.
+- **An access token that exists can be used here**, and then the TV asks nothing
+  and signs nobody out. If the other system shows it, it is usually in its
+  settings, or where you wrote it down when you set it up. Many integrations
+  never show it. Without it, connecting here may sign the other one out, and to
+  go back you would have to connect that one to the TV again.
 
 ### Change the address, or connect again
 
@@ -112,7 +131,7 @@ this:
 | `media_player.turn_on`, `remote.turn_on`   | Ends when the TV can take commands: after a few seconds, or up to 90 when the TV restarts its network. Until then, any other action fails with "The TV is still starting".           |
 | `media_player.turn_off`, `remote.turn_off` | Ends when the TV is off.                                                                                                                                                             |
 | `media_player.volume_set`, `volume_mute`   | Not available while the sound goes to a receiver on the optical output, because the TV does not control its volume.                                                                  |
-| `media_player.volume_up`, `volume_down`    |                                                                                                                                                                                      |
+| `media_player.volume_up`, `volume_down`    | With a receiver on the optical output, the TV accepts them, and what they do is up to the receiver.                                                                                  |
 | `media_player.select_source`               | `TV` and `HDMI 1` to `HDMI 4`. It turns the TV on first if it is off. The TV refuses an input with nothing connected.                                                                |
 | `remote.send_command`                      | Presses keys, one after another. `num_repeats` goes up to 255 and `delay_secs` up to 60. `hold_secs` is refused, because IP Control can only press. It ends if the TV is turned off. |
 
@@ -164,7 +183,11 @@ data:
 
 ## Known limitations
 
-- **A TV can sleep too deeply to be turned on.** The Q70C answers for hours in
+- **Turning the TV on over the network can fail, on the Q70C too.** We tried it
+  five times while measuring: the TV came on three times, it stayed dark once,
+  and once nobody was watching. We do not know why. When it happens, the action
+  fails, and you can try again or use the TV's own remote.
+- **Some models may sleep too deeply for it.** The Q70C answers for hours in
   standby, but some models are said to leave the network about a minute after
   they are turned off. Those cannot be turned on over the network.
 - **One controller at a time.** Two systems that use IP Control on one TV can
@@ -190,20 +213,17 @@ data:
 ## Troubleshooting
 
 - **The TV asks nothing.** Close its home screen and try again. If it has
-  stopped asking, look for Home Assistant in the TV's list of devices and remove
-  it.
+  stopped asking, look at the TV's list of devices, and remove the entry that
+  could be Home Assistant. It may have another name, because Home Assistant does
+  not tell the TV its own.
 - **"IP Control" is off.** Look at the TV's **IP Remote** setting, and see that
   the TV is plugged in and connected.
 - **Anything else**: open an
   [issue](https://github.com/kanso-labs/home-assistant-smart-tv/issues) with the
-  diagnostics file, from the menu of the integration's entry, and with what the
-  log says after this in `configuration.yaml`:
-
-  ```yaml
-  logger:
-    logs:
-      custom_components.smart_tv: debug
-  ```
+  diagnostics file, from the menu of the integration's entry. For the log, turn
+  on **Enable debug logging** in the same menu, do what fails, and turn it off:
+  Home Assistant then gives you the file. Read it before you post it, because it
+  can hold private things, such as the name of the TV.
 
 ### What the diagnostics file shows
 
@@ -222,8 +242,9 @@ private.
    **Delete** in the menu of the entry.
 2. To uninstall it too, open **Smart TV** in the Marketplace, uninstall it, and
    restart Home Assistant when it asks.
-3. On the TV, remove Home Assistant from the list of devices, if it is there,
-   and turn off **IP Remote** if nothing else uses it.
+3. On the TV, look at the list of devices and remove the entry of Home
+   Assistant, if there is one. It may have another name. Turn off **IP Remote**
+   if nothing else uses it.
 
 <!-- ha-marketplace:exclude-start -->
 
