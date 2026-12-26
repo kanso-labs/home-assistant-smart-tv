@@ -222,6 +222,22 @@ async def test_host_that_is_a_word(watched: Watched, tv: FakeTv) -> None:
     assert data["entry"]["data"][CONF_HOST] == "**REDACTED** (text)"
 
 
+@pytest.mark.parametrize(
+    ("reported", "shown"),
+    [
+        ("HDMI3", "HDMI3"),
+        ("Bedroom PC", "**REDACTED** (text)"),
+        (["Bedroom PC"], "**REDACTED** (list)"),
+        ({"HDMI1": "Bedroom PC"}, "**REDACTED** (object)"),
+    ],
+)
+async def test_input_with_a_name(watched: Watched, tv: FakeTv, reported: Any, shown: str) -> None:
+    """An input is shown when we know it, and not when a person may have named it."""
+    tv.states["inputSource"] = reported
+    await watched.start()
+    assert (await diagnostics(watched))["ip_control"]["last_answers"]["getTVStates"]["inputSource"] == shown
+
+
 async def test_states_of_ip_control(watched: Watched, tv: FakeTv) -> None:
     """The file says why IP Control is quiet."""
 

@@ -19,6 +19,7 @@ from homeassistant.loader import async_get_integration
 from .const import CONF_FINGERPRINT, CONF_FIRMWARE, DOMAIN
 from .coordinator import TvStateCoordinator
 from .failures import key_for
+from .media_player import INPUTS
 from .neighbors import async_other_entries
 from .power import PowerController
 from .runtime import SmartTvConfigEntry
@@ -26,6 +27,9 @@ from .samsung.errors import TvCertificateError
 from .samsung.ip_control import IpControlClient
 from .samsung.rest import RestClient
 from .samsung.traffic import Traffic
+
+# Shown only when it is an input that we know: a person may have given it another name.
+INPUT = "inputSource"
 
 # The fields whose value is shown, exactly as the TV spells them, and what each is for.
 # Nothing that a person can type, that names one TV or that says where it is.
@@ -47,7 +51,7 @@ SHOWN = {
     "version": "the version of REST",
     # What IP Control answers.
     "FWVersion": "the firmware, which REST does not say",
-    "inputSource": "the input",
+    INPUT: "the input",
     "modelID": "the platform, as IP Control names it",
     "mute": "whether the sound is off",
     "pictureMode": "in the same answer as the volume",
@@ -104,10 +108,13 @@ def _shown(answer: Mapping[str, Any]) -> dict[str, Any]:
 
 def _value(name: str, value: Any) -> Any:
     """One value, or its type."""
-    if value is None or (name in SHOWN and isinstance(value, bool | float | int | str)):
+    if value is None or (name == INPUT and value in INPUTS.values()):
         return value
-    if name in SHOWN and isinstance(value, list):
-        return [_value(name, item) for item in value]
+    if name in SHOWN and name != INPUT:
+        if isinstance(value, bool | float | int | str):
+            return value
+        if isinstance(value, list):
+            return [_value(name, item) for item in value]
     if name == DEVICE and isinstance(value, dict):
         return _shown(value)
     if name == FLAGS and (flags := _flags(value)) is not None:
