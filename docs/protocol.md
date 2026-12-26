@@ -523,3 +523,11 @@ planned: nothing pairs, our test entry takes the fork's token, and a pairing of
 our own (V3, the second half of V17) waits. Whether a token survives a move of
 Home Assistant to other hardware remains unknown, as does exclusivity on a new
 pairing.
+
+### A rejected token, and a changed certificate
+
+**Hypothesis**: neither has been seen on the Q70C. That a TV answers a token it
+does not know with -32010 `Unauthorized`, or with -32700 on some sets, comes
+from issue #28. That an update of the software or a factory reset may change the
+certificate is a guess (V21). The integration asks the user in both cases, and
+sends nothing more until then.
