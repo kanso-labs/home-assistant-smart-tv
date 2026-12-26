@@ -186,10 +186,12 @@ HACS installs an integration from its GitHub releases, so nothing reaches an
 installed instance until a release is cut. release-please cuts them, through the
 shared workflow in
 [`kanso-labs/actions`](https://github.com/kanso-labs/actions). Every push to
-`main` keeps one release pull request current, and only the daily run, at 12:15
-UTC, merges it. So whatever is on `main` by then ships, with nobody asked: a
-change that a real TV has to confirm is checked on one before it is merged. The
-workflow can be started by hand to propose again, not to release.
+`main` keeps one release pull request current. The first one, v0.1.0, is merged
+by hand: `auto-merge` is `false` in the workflow until then. After that, the
+daily run merges it. That run is scheduled for 12:15 UTC and often starts hours
+later. So whatever is on `main` by then ships, with nobody asked: a change that
+a real TV has to confirm is checked on one before it is merged. The workflow can
+be started by hand to propose again, not to release.
 
 - **`feat` and `fix` release.** Below 1.0.0, `feat` takes a minor and `fix` a
   patch. Two rare types, `perf` and `revert`, are in the changelog too, and

@@ -6,8 +6,8 @@ on:
       - main
   # Releases are batched to one a day rather than one per merge. The push above
   # keeps the release pull request current — its changelog and its version
-  # always reflect main — and this is the only trigger that turns merging on,
-  # through the auto-merge input below.
+  # always reflect main — and this is the only trigger that will turn merging
+  # on, through the auto-merge input below, after the first release.
   #
   # 12:15 UTC is 09:15 America/Sao_Paulo. Every kanso-labs repository releases
   # on this same cron.
@@ -47,12 +47,15 @@ jobs:
     name: Propose releases
     uses: kanso-labs/actions/.github/workflows/_release-please.yaml@v4.9.1
     with:
-      # True only on the scheduled run, which is what batches a day of merges
-      # into one release. A push proposes without merging, and so does
-      # workflow_dispatch — the lever above re-proposes a stuck release pull
-      # request rather than releasing on demand. To release sooner than the next
-      # scheduled run, enable auto-merge on the pull request by hand.
-      auto-merge: ${{ github.event_name == 'schedule' }}
+      # Off for the first release, so that somebody reads its pull request and
+      # merges it by hand. Once v0.1.0 is out, this comes back:
+      #
+      #   auto-merge: ${{ github.event_name == 'schedule' }}
+      #
+      # It is true only on the scheduled run, which is what batches a day of
+      # merges into one release. A push proposes without merging, and so does
+      # workflow_dispatch, which proposes a stuck release again.
+      auto-merge: false
     secrets:
       client-id: ${{ secrets.RELEASE_PLEASE_CLIENT_ID }}
       private-key: ${{ secrets.RELEASE_PLEASE_PRIVATE_KEY }}
