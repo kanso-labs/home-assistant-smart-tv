@@ -91,7 +91,7 @@ jobs:
       # Installs the Python and uv that .tool-versions pins, so this job and
       # a local run resolve the same versions.
       - name: Set up mise
-        uses: jdx/mise-action@v5.7.0
+        uses: jdx/mise-action@v5.7.1
 
       - name: Lint Python
         run: uv run --locked --only-group lint ruff check
@@ -109,7 +109,7 @@ jobs:
 
       # See python above.
       - name: Set up mise
-        uses: jdx/mise-action@v5.7.0
+        uses: jdx/mise-action@v5.7.1
 
       # Strict, over the directories pyproject.toml lists, against the Home
       # Assistant release the tests use, whose type hints mypy reads.
