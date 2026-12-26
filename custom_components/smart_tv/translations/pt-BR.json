@@ -55,7 +55,7 @@
         "title": "Conectar à TV"
       },
       "reauth_confirm": {
-        "description": "**{name}** não aceita mais o token de acesso do Home Assistant. Isso acontece quando o Home Assistant é removido da lista de dispositivos da TV, depois de uma restauração de fábrica e, em TVs que guardam só uma permissão, quando outro sistema se conecta.\n\nContinue para conectar de novo. As entidades e o histórico delas continuam.",
+        "description": "**{name}** não aceita mais o token de acesso do Home Assistant. Isso acontece quando o Home Assistant, que pode ter outro nome ali, é removido da lista de dispositivos da TV, depois de uma restauração de fábrica e, em TVs que guardam só uma permissão, quando outro sistema se conecta.\n\nContinue para conectar de novo. As entidades e o histórico delas continuam.",
         "title": "Conectar à TV de novo"
       },
       "reconfigure": {

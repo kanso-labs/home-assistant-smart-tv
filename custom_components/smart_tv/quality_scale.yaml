@@ -13,7 +13,9 @@ rules:
   config-flow: done
   config-flow-test-coverage: done
   dependency-transparency: done
-  docs-actions: done
+  docs-actions:
+    status: exempt
+    comment: The integration has no actions of its own.
   docs-conditions:
     status: exempt
     comment: The integration provides no conditions.
@@ -23,7 +25,9 @@ rules:
   docs-triggers:
     status: exempt
     comment: The integration provides no triggers.
-  entity-event-setup: done
+  entity-event-setup:
+    status: exempt
+    comment: The entities subscribe to nothing but the coordinator.
   entity-unique-id: done
   has-entity-name: done
   runtime-data: done
@@ -37,7 +41,13 @@ rules:
     status: exempt
     comment: The integration has no options.
   docs-installation-parameters: done
-  entity-unavailable: done
+  entity-unavailable:
+    status: done
+    comment: >-
+      A TV that nobody can reach, unplugged for example, is shown as off, not as
+      unavailable. The rule allows that for standby only. We go further, because
+      REST and IP Control can fall silent while the TV starts or sleeps, and
+      Home Assistant sends no turn_on to an entity that is unavailable.
   integration-owner: done
   log-when-unavailable: done
   parallel-updates: done
