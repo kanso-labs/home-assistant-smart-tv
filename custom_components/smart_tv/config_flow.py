@@ -120,6 +120,8 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             typed = user_input[SECTION_TOKEN].get(CONF_ACCESS_TOKEN, "").strip()
             self._error = await (self._async_check_token(typed) if typed else self._async_prepare_pairing())
+            if self._entry_is_gone():
+                return self.async_abort(reason="entry_removed")
             if self._error == "another_tv":
                 return self._abort_for_another_tv()
             if self._error == "certificate_changed":
@@ -169,6 +171,8 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_finish(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Create the entry, with what the TV says about itself, or update the one there is."""
         assert self._token is not None
+        if self._entry_is_gone():
+            return self.async_abort(reason="entry_removed")
         if self._entry is not None:
             return self.async_update_reload_and_abort(self._entry, data_updates=self._renewed(self._token))
         assert self._device is not None
@@ -302,6 +306,10 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
         assert self._entry is not None
         return self._entry
 
+    def _entry_is_gone(self) -> bool:
+        """Whether the entry was removed meanwhile: only a reauthentication ends with it."""
+        return self._entry is not None and self.hass.config_entries.async_get_entry(self._entry.entry_id) is None
+
     async def _async_show_certificate(self) -> ConfigFlowResult:
         """Ask about the certificate that the TV has just presented."""
         self._error = None
@@ -398,14 +406,13 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
         what waited behind the question is sent before that step reloads the entry. A
         reload from here would end the flow.
         """
-        if self._entry is None:
+        if self._entry is None or self._entry_is_gone():
             return
         before = self._entry.data
         self.hass.config_entries.async_update_entry(self._entry, data={**before, **self._renewed(token)})
-        same_tv = all(before[key] == self._entry.data[key] for key in (CONF_FINGERPRINT, CONF_HOST))
         runtime: SmartTvRuntime | None = getattr(self._entry, "runtime_data", None)
-        if runtime is not None and same_tv:
-            runtime.ip_control.renew_token(token)
+        if runtime is not None and before[CONF_HOST] == self._host:
+            runtime.ip_control.renew(token, self._fingerprint)
 
     def _renewed(self, token: str) -> dict[str, Any]:
         """What changes in an entry: the token, and whom it is for."""

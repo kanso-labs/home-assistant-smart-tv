@@ -438,7 +438,8 @@ async def test_flow_left_after_allow(watched: Watched, tv: FakeTv, state: str) -
     assert watched.count("createAccessToken") == 1
     watched.hass.config_entries.flow.async_abort(flow.result["flow_id"])
     assert watched.entry.data[CONF_ACCESS_TOKEN] == tv.next_token
-    if state == "loaded":
+    if state != "setup_retry":
+        # At once, without a reload.
         await watched.clock.advance(15)
         assert shown(watched)["media_player.fake_tv"] == "on"
     # As a restart does, it starts from what is stored.
@@ -466,26 +467,43 @@ async def test_turn_on_behind_the_question(watched: Watched, tv: FakeTv) -> None
     await works_again(watched, access_token=tv.next_token)
 
 
-@pytest.mark.parametrize("changed", ["address", "certificate"])
-async def test_new_token_of_a_changed_tv(watched: Watched, tv: FakeTv, changed: str) -> None:
-    """A client that still has the old address or certificate is not given the new token."""
+async def test_new_token_at_a_new_address(watched: Watched, tv: FakeTv) -> None:
+    """The client that still has the old address is not given the new token."""
     await watched.start()
-    if changed == "address":
-        tv.tokens.clear()
-    flow = await reconfigure(watched, changed if changed == "address" else "pair_again")
+    tv.tokens.clear()
+    flow = await reconfigure(watched, "address")
     old = watched.entry.runtime_data.ip_control
-    if changed == "address":
-        tv.host = "new.example"
-        assert await flow.send({CONF_HOST: "new.example"}) == "reauth_confirm"
-    else:
-        tv.fingerprint = OTHER
-        assert await flow.send(NO_TOKEN) == "certificate_changed"
+    tv.host = "new.example"
+    assert await flow.send({CONF_HOST: "new.example"}) == "reauth_confirm"
     assert await flow.send() == "ip_control"
-    with patch.object(old, "renew_token") as renew_token:
+    with patch.object(old, "renew") as renew:
         assert await flow.pair() == "reconfigure_successful"
-    renew_token.assert_not_called()
-    expected = {"host": "new.example"} if changed == "address" else {"fingerprint": OTHER.hex()}
-    await works_again(watched, access_token=tv.next_token, **expected)
+    renew.assert_not_called()
+    await works_again(watched, access_token=tv.next_token, host="new.example")
+
+
+@pytest.mark.parametrize("typed", [NO_TOKEN, {"existing_token": {CONF_ACCESS_TOKEN: TOKEN}}], ids=["pair", "token"])
+async def test_entry_removed_before_the_question(watched: Watched, tv: FakeTv, typed: dict[str, Any]) -> None:
+    """A flow whose entry is gone ends, and puts no question on the TV."""
+    await watched.start()
+    flow = await reconfigure(watched, "pair_again")
+    await watched.clock.run(watched.hass.config_entries.async_remove(watched.entry.entry_id))
+    assert await flow.send(typed) == "entry_removed"
+    assert watched.count("createAccessToken") == 0
+
+
+async def test_entry_removed_during_the_question(watched: Watched, tv: FakeTv) -> None:
+    """After "Allow" too: there is nothing to store the token in, and no second question."""
+    await watched.start()
+    flow = await reconfigure(watched, "pair_again")
+    tv.latency = 20
+    assert await flow.send(NO_TOKEN) == "pairing"
+    await watched.clock.advance(5)
+    await watched.clock.run(watched.hass.config_entries.async_remove(watched.entry.entry_id))
+    await watched.clock.advance(20)
+    assert await flow.send() == "entry_removed"
+    assert watched.count("createAccessToken") == 1
+    assert not list(watched.hass.config_entries.flow.async_progress())
 
 
 async def test_setup_is_tried_again_during_the_question(watched: Watched, tv: FakeTv) -> None:

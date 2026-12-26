@@ -194,11 +194,15 @@ class IpControlClient:
         """Say that the TV is ready, or did not turn on: its silence counts again."""
         self._starting_until = 0.0
 
-    def renew_token(self, token: str) -> None:
-        """Go on with the token that the TV has just handed out, which ends the old one."""
+    def renew(self, token: str, fingerprint: bytes) -> None:
+        """Go on with the token that the TV has just handed out, which ends the old one.
+
+        The fingerprint is that of the certificate that it came from, which the user
+        has confirmed if it is another one.
+        """
         self._token = token
-        if isinstance(self._stopped_by, TokenRejectedError):
-            self._stopped_by = None
+        self._fingerprint = fingerprint
+        self._stopped_by = None
 
     # What the TV can be asked.
 

@@ -388,19 +388,22 @@ async def test_somebody_else_has_the_line(
     assert [method for method, _ in tv.calls] == ["powerControl", "remoteKeyControl"]
 
 
-async def test_renewed_token(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
-    """A client that stopped for its token goes on with a new one, but not with another certificate."""
+async def test_renewed(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
+    """A client that stopped goes on with what the user confirmed, and only with that."""
     tv.tokens = {"FAKE-NEW-ACCESS"}
     with pytest.raises(TokenRejectedError):
         await clock.run(client.read_power())
-    client.renew_token("FAKE-NEW-ACCESS")
+    client.renew("FAKE-NEW-ACCESS", FINGERPRINT)
     assert client.fault is None
     assert await clock.run(client.read_power()) is PowerState.ON
-    tv.fingerprint = bytes(32)
+    tv.fingerprint = bytes(range(50, 82))
     with pytest.raises(TvCertificateError):
         await clock.run(client.read_power())
-    client.renew_token("FAKE-NEW-ACCESS")
-    assert isinstance(client.fault, TvCertificateError)
+    client.renew("FAKE-NEW-ACCESS", tv.fingerprint)
+    assert await clock.run(client.read_power()) is PowerState.ON
+    tv.fingerprint = FINGERPRINT
+    with pytest.raises(TvCertificateError):
+        await clock.run(client.read_power())
 
 
 async def test_answers_after_two_in_a_row(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:

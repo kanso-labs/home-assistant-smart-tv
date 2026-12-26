@@ -4,6 +4,7 @@
       "already_configured": "Esta TV já está configurada. Se o endereço dela tinha mudado, o novo foi salvo.",
       "another_tv": "Agora outra TV responde neste endereço. Verifique o endereço da TV que você quer adicionar e comece de novo.",
       "cannot_connect": "Nada respondeu neste endereço. Verifique se a TV está na tomada e na mesma rede do Home Assistant, e se o endereço está certo. Depois, tente de novo.",
+      "entry_removed": "Esta TV foi removida do Home Assistant, então não há mais o que alterar. Para usá-la de novo, adicione-a como uma TV nova.",
       "not_supported": "O que respondeu neste endereço não é uma TV Samsung que esta integração consiga controlar. Ela funciona com TVs Samsung que usam o Tizen.",
       "unique_id_mismatch": "Outra TV responde neste endereço, e não a que está configurada aqui. Se a sua TV tem um endereço novo, escolha Reconfigurar e digite-o."
     },
