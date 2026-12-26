@@ -114,6 +114,8 @@ class FakeTv:
     """The TV. A test changes its fields, or replaces a whole answer."""
 
     host: str = HOST
+    # Another address where the same answers come from.
+    alias: str | None = None
     device: dict[str, Any] = field(default_factory=device_answer)
     applications: dict[str, dict[str, Any]] = field(default_factory=dict)
     # Set to answer every REST request with this instead.
@@ -215,7 +217,7 @@ class FakeTv:
 
     def handler(self, request: Request) -> Handler:
         """The interface that a request is for."""
-        assert request.url.host == self.host
+        assert request.url.host in (self.host, self.alias)
         return {8001: self._rest, 1516: self._ip_control}[request.url.port or 0]
 
     async def _rest(self, request: Request) -> Reply:
