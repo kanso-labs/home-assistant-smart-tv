@@ -13,13 +13,21 @@ rules:
   config-flow: done
   config-flow-test-coverage: done
   dependency-transparency: done
-  docs-actions: todo
-  docs-conditions: todo
-  docs-high-level-description: todo
-  docs-installation-instructions: todo
-  docs-removal-instructions: todo
-  docs-triggers: todo
-  entity-event-setup: done
+  docs-actions:
+    status: exempt
+    comment: The integration has no actions of its own.
+  docs-conditions:
+    status: exempt
+    comment: The integration provides no conditions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: The integration provides no triggers.
+  entity-event-setup:
+    status: exempt
+    comment: The entities subscribe to nothing but the coordinator.
   entity-unique-id: done
   has-entity-name: done
   runtime-data: done
@@ -29,9 +37,17 @@ rules:
   # Silver
   action-exceptions: done
   config-entry-unloading: done
-  docs-configuration-parameters: todo
-  docs-installation-parameters: todo
-  entity-unavailable: done
+  docs-configuration-parameters:
+    status: exempt
+    comment: The integration has no options.
+  docs-installation-parameters: done
+  entity-unavailable:
+    status: done
+    comment: >-
+      A TV that nobody can reach, unplugged for example, is shown as off, not as
+      unavailable. The rule allows that for standby only. We go further, because
+      REST and IP Control can fall silent while the TV starts or sleeps, and
+      Home Assistant sends no turn_on to an entity that is unavailable.
   integration-owner: done
   log-when-unavailable: done
   parallel-updates: done
@@ -44,7 +60,7 @@ rules:
   discovery-update-info: todo
   docs-data-update: todo
   docs-examples: todo
-  docs-known-limitations: todo
+  docs-known-limitations: done
   docs-supported-devices: todo
   docs-supported-functions: todo
   docs-troubleshooting: todo

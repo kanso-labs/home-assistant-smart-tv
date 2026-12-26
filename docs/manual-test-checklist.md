@@ -86,10 +86,10 @@ its expected result; tick it with the kind of evidence it rests on, as
 
 ## Reauthentication and reconfiguration
 
-- [ ] **Pairs.** With Home Assistant removed from the TV's list of devices, the
-      integration asks to connect again within a minute, the media player is
-      unavailable and "IP Control" is off. Connecting again brings every entity
-      back under its old ID.
+- [ ] **Pairs.** With the entry of Home Assistant removed from the TV's list of
+      devices (note the name that it has there), the integration asks to connect
+      again within a minute, the media player is unavailable and "IP Control" is
+      off. Connecting again brings every entity back under its old ID.
 - [ ] On a test instance, with a wrong fingerprint in the entry: the integration
       asks about the certificate, with both on the screen. Continuing brings
       everything back, and nothing appears on the TV.
@@ -119,3 +119,10 @@ its expected result; tick it with the kind of evidence it rests on, as
       errors; with the profile in English, no Portuguese.
 - [ ] The Portuguese names of the TV's menus and buttons are the ones the TV
       shows.
+
+## README
+
+- [ ] Followed from the start by somebody who has not set the integration up
+      before: every menu, on the TV and in Home Assistant, is where it says.
+- [ ] After **Removal**, the TV's list of devices has no entry of Home
+      Assistant, under any name.
