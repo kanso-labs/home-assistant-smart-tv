@@ -1,16 +1,22 @@
-"""What to attach to a bug report: what the TV said last, with nothing private in it."""
+"""What to attach to a bug report: what the TV said last, with nothing private in it.
 
+People publish this file. What a TV of another model puts into its answers is not
+known, so a value is shown only when its field is on the list below. Of any other
+field, the file has the name and the type.
+"""
+
+import json
 import re
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
-from homeassistant.components.diagnostics import REDACTED, async_redact_data
-from homeassistant.const import CONF_ACCESS_TOKEN, CONF_HOST, CONF_MAC
+from homeassistant.components.diagnostics import REDACTED
+from homeassistant.const import CONF_ACCESS_TOKEN, CONF_HOST, CONF_MAC, CONF_MODEL, CONF_MODEL_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.loader import async_get_integration
 
-from .const import CONF_FINGERPRINT, DOMAIN
+from .const import CONF_FINGERPRINT, CONF_FIRMWARE, DOMAIN
 from .coordinator import TvStateCoordinator
 from .failures import key_for
 from .neighbors import async_other_entries
@@ -21,30 +27,50 @@ from .samsung.ip_control import IpControlClient
 from .samsung.rest import RestClient
 from .samsung.traffic import Traffic
 
-# By name, wherever they appear: in the entry, and in what the TV answers.
-TO_REDACT = {
-    CONF_ACCESS_TOKEN,
-    CONF_FINGERPRINT,
-    CONF_HOST,
-    CONF_MAC,
-    "developerIP",
-    "duid",
-    "id",
-    "ip",
-    # The user's own name for the TV, often that of a room.
-    "name",
-    "serialNumber",
-    "ssid",
-    "udn",
-    "uri",
-    "wifiMac",
+# The fields whose value is shown, exactly as the TV spells them, and what each is for.
+# Nothing that a person can type, that names one TV or that says where it is.
+SHOWN = {
+    # In the entry.
+    CONF_FIRMWARE: "bugs come and go with it",
+    CONF_MODEL: "what the TV can do depends on it",
+    CONF_MODEL_ID: "the platform, which several models share",
+    # What REST answers.
+    "FrameTVSupport": "The Frame is a line of its own",
+    "OS": "only Tizen is supported",
+    "PowerState": "half of the power state",
+    "TokenAuthSupport": "whether the TV asks for permission",
+    "modelName": "the model, as the TV names it",
+    "networkType": "wired or wireless, for trouble with the network",
+    "remote": "the version of the remote's interface",
+    "resolution": "narrows the model down",
+    "type": "that it is a TV at all",
+    "version": "the version of REST",
+    # What IP Control answers.
+    "FWVersion": "the firmware, which REST does not say",
+    "inputSource": "the input",
+    "modelID": "the platform, as IP Control names it",
+    "mute": "whether the sound is off",
+    "pictureMode": "in the same answer as the volume",
+    "pictureSize": "in the same answer as the volume",
+    "power": "the other half of the power state",
+    "soundMode": "in the same answer as the volume",
+    "speakerSelect": "the volume cannot be set on some outputs",
+    "volume": "the volume",
 }
+
+# A text of JSON with one flag for each thing that the TV supports. Only flags are shown.
+FLAGS = "isSupport"
+
+# What REST answers about the TV itself: more fields, under the same rule.
+DEVICE = "device"
+
+TYPES = {bool: "true or false", dict: "object", float: "number", int: "number", list: "list", str: "text"}
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: SmartTvConfigEntry) -> dict[str, Any]:
     """Describe a config entry and the conversations with its TV."""
     data: dict[str, Any] = {
-        "entry": {"data": dict(entry.data), "options": dict(entry.options), "state": entry.state.value},
+        "entry": {"data": _shown(entry.data), "options": _shown(entry.options), "state": entry.state.value},
         "other_integrations": _other_integrations(hass, entry),
         "version": str((await async_get_integration(hass, DOMAIN)).version),
     }
@@ -56,7 +82,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: SmartTv
             "power": _power(runtime.coordinator.power),
             "rest": _rest(runtime.rest),
         }
-    safe: dict[str, Any] = _without(_secrets(entry), async_redact_data(data, TO_REDACT))
+    safe: dict[str, Any] = _without(_secrets(entry), data)
     return safe
 
 
@@ -69,6 +95,38 @@ def _other_integrations(hass: HomeAssistant, entry: SmartTvConfigEntry) -> list[
         {"domain": other.domain, "enabled": other.disabled_by is None}
         for other in sorted(others, key=lambda other: other.domain)
     ]
+
+
+def _shown(answer: Mapping[str, Any]) -> dict[str, Any]:
+    """The fields of an answer, or of an entry, with the values that are known to be harmless."""
+    return {name: _value(name, value) for name, value in answer.items()}
+
+
+def _value(name: str, value: Any) -> Any:
+    """One value, or its type."""
+    if value is None or (name in SHOWN and isinstance(value, bool | float | int | str)):
+        return value
+    if name in SHOWN and isinstance(value, list):
+        return [_value(name, item) for item in value]
+    if name == DEVICE and isinstance(value, dict):
+        return _shown(value)
+    if name == FLAGS and (flags := _flags(value)) is not None:
+        return flags
+    return f"{REDACTED} ({TYPES[type(value)]})"
+
+
+def _flags(value: Any) -> dict[str, Any] | None:
+    """What the TV supports; None if it is not written as we know it."""
+    try:
+        flags = json.loads(value)
+    except TypeError, ValueError:
+        return None
+    if not isinstance(flags, dict):
+        return None
+    return {
+        name: flag if isinstance(flag, bool) or flag in ("true", "false") else _value("", flag)
+        for name, flag in flags.items()
+    }
 
 
 def _traffic(traffic: Traffic) -> dict[str, Any]:
@@ -85,7 +143,7 @@ def _traffic(traffic: Traffic) -> dict[str, Any]:
 def _rest(client: RestClient) -> dict[str, Any]:
     return {
         **_traffic(client.traffic),
-        "last_answer": client.last_answer,
+        "last_answer": None if client.last_answer is None else _shown(client.last_answer),
         "state": {None: "not_asked", True: "answers", False: "no_answer"}[client.traffic.answers],
     }
 
@@ -106,7 +164,7 @@ def _ip_control(client: IpControlClient) -> dict[str, Any]:
     return {
         **_traffic(client.traffic),
         "certificate_matches": matches,
-        "last_answers": dict(client.last_answers),
+        "last_answers": {method: _shown(answer) for method, answer in client.last_answers.items()},
         "merged_reads": client.merged_reads,
         "methods": {
             method: {
@@ -144,24 +202,25 @@ def _time(time: datetime | None) -> str | None:
 
 
 def _secrets(entry: SmartTvConfigEntry) -> re.Pattern[str]:
-    """What must not appear under any name, for the fields that no model of ours has."""
-    host, mac = entry.data[CONF_HOST], entry.data.get(CONF_MAC)
-    known = {entry.data[CONF_ACCESS_TOKEN], entry.data[CONF_FINGERPRINT], entry.unique_id}
-    if mac:
-        known |= {mac, mac.replace(":", "-"), mac.replace(":", "")}
+    """What must not appear even in a field that is shown, whatever it is joined to."""
+    host = entry.data[CONF_HOST]
+    known = (entry.data[CONF_ACCESS_TOKEN], entry.data[CONF_FINGERPRINT], entry.unique_id, entry.data.get(CONF_MAC))
+    # A TV may write each of these with other separators than ours, or with none.
+    words = [r"[-:.]?".join(re.escape(char) for char in re.sub("[-:.]", "", word)) for word in known if word]
     if "." in host or ":" in host:
         # Any other, such as "tv", is a word that means nothing on its own.
-        known.add(host)
-    words = "|".join(re.escape(word) for word in sorted(filter(None, known), key=len, reverse=True))
-    return re.compile(rf"(?<!\w)(?:{words})(?!\w)", re.IGNORECASE)
+        words.append(re.escape(host))
+    return re.compile("|".join(words), re.IGNORECASE)
 
 
 def _without(secrets: re.Pattern[str], value: Any) -> Any:
-    """The same value, with every secret in any of its texts replaced."""
+    """The same value, with every secret in any of its texts, names and numbers replaced."""
     if isinstance(value, str):
         return secrets.sub(REDACTED, value)
     if isinstance(value, Mapping):
         return {_without(secrets, key): _without(secrets, item) for key, item in value.items()}
     if isinstance(value, list):
         return [_without(secrets, item) for item in value]
+    if isinstance(value, float | int) and secrets.search(str(value)):
+        return REDACTED
     return value

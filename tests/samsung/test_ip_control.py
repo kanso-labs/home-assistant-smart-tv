@@ -363,10 +363,12 @@ async def test_useless_answer_ends_the_pause(tv: FakeTv, clock: Clock, client: I
 
 
 async def test_somebody_else_has_the_line(
-    tv: FakeTv, clock: Clock, client: IpControlClient, caplog: pytest.LogCaptureFixture
+    tv: FakeTv, clock: Clock, session: aiohttp.ClientSession, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Requests wait until it is free, and one that was given up meanwhile is not sent."""
-    async with client.line:
+    line = asyncio.Lock()
+    client = IpControlClient(session, HOST, fingerprint=FINGERPRINT, token=TOKEN, line=line)
+    async with line:
         reading = asyncio.ensure_future(client.read_power())
         await clock.advance(30)
         assert tv.calls == []
@@ -377,13 +379,28 @@ async def test_somebody_else_has_the_line(
     # Nor does the queue stumble over it, which only shows once its task is gone.
     gc.collect()
     assert "never retrieved" not in caplog.text
-    async with client.line:
+    async with line:
         reading = asyncio.ensure_future(client.read_power())
         pressing = asyncio.ensure_future(client.send_key("enter"))
         await clock.advance(30)
     assert await clock.run(reading) is PowerState.ON
     await clock.run(pressing)
     assert [method for method, _ in tv.calls] == ["powerControl", "remoteKeyControl"]
+
+
+async def test_renewed_token(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
+    """A client that stopped for its token goes on with a new one, but not with another certificate."""
+    tv.tokens = {"FAKE-NEW-ACCESS"}
+    with pytest.raises(TokenRejectedError):
+        await clock.run(client.read_power())
+    client.renew_token("FAKE-NEW-ACCESS")
+    assert client.fault is None
+    assert await clock.run(client.read_power()) is PowerState.ON
+    tv.fingerprint = bytes(32)
+    with pytest.raises(TvCertificateError):
+        await clock.run(client.read_power())
+    client.renew_token("FAKE-NEW-ACCESS")
+    assert isinstance(client.fault, TvCertificateError)
 
 
 async def test_answers_after_two_in_a_row(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:

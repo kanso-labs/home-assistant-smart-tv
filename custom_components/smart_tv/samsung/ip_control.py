@@ -135,6 +135,7 @@ class IpControlClient:
         fingerprint: bytes,
         token: str | None = None,
         port: int = IP_CONTROL_PORT,
+        line: asyncio.Lock | None = None,
     ) -> None:
         """Talk to one TV, through a session that somebody else owns.
 
@@ -152,7 +153,7 @@ class IpControlClient:
         self._worker: asyncio.Task[None] | None = None
         # Held during each request. Whoever else talks to the same TV holds it too, and
         # everything in the queue waits.
-        self.line = asyncio.Lock()
+        self._line = line or asyncio.Lock()
         self._closed = False
         self._paused_until = 0.0
         # Until then, a TV that does not answer is only starting. It counts from the
@@ -192,6 +193,12 @@ class IpControlClient:
     def end_starting(self) -> None:
         """Say that the TV is ready, or did not turn on: its silence counts again."""
         self._starting_until = 0.0
+
+    def renew_token(self, token: str) -> None:
+        """Go on with the token that the TV has just handed out, which ends the old one."""
+        self._token = token
+        if isinstance(self._stopped_by, TokenRejectedError):
+            self._stopped_by = None
 
     # What the TV can be asked.
 
@@ -331,7 +338,7 @@ class IpControlClient:
         """Send what is queued, one at a time, until nothing is left."""
         try:
             while self._queue:
-                async with self.line:
+                async with self._line:
                     # Whoever asked may have given up meanwhile.
                     if self._queue:
                         await self._send_first()

@@ -110,6 +110,8 @@ its expected result; tick it with the kind of evidence it rests on, as
 - [ ] Searched for the token, the certificate's fingerprint, the TV's address,
       MAC address, UUID, serial number and name, and the address in
       `developerIP`, it holds none of them.
+- [ ] Every field that shows a value is one that anybody may read. The others
+      say `**REDACTED**` and a type.
 
 ## Translations
 

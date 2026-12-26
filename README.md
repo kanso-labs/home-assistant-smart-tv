@@ -179,6 +179,9 @@ data:
   two interfaces, does not answer, until it is turned on from Home Assistant
   too. While IP Control does not answer, it stays off.
   ([#118](https://github.com/kanso-labs/home-assistant-smart-tv/issues/118)).
+- **When another TV has answered at the address of yours**, the entry stays
+  unavailable until your TV says its ID again on REST. If REST stays silent
+  after that, reload the integration.
 - **Keys cannot be held down**, and most of them have not been tried on a real
   TV yet.
 
@@ -191,17 +194,27 @@ data:
   it.
 - **"IP Control" is off.** Look at the TV's **IP Remote** setting, and see that
   the TV is plugged in and connected.
-- **Anything else**: the diagnostics file, in the menu of the integration's
-  entry, holds what the TV answered last. The token, the addresses, the IDs and
-  the name of the TV are taken out. Attach it to an
-  [issue](https://github.com/kanso-labs/home-assistant-smart-tv/issues), and add
-  what the log says with this in `configuration.yaml`:
+- **Anything else**: open an
+  [issue](https://github.com/kanso-labs/home-assistant-smart-tv/issues) with the
+  diagnostics file, from the menu of the integration's entry, and with what the
+  log says after this in `configuration.yaml`:
 
   ```yaml
   logger:
     logs:
       custom_components.smart_tv: debug
   ```
+
+### What the diagnostics file shows
+
+It says what the TV answered last, but it shows a value only where the field is
+known to be harmless, such as the model, the firmware, the power state and the
+volume. Of every other field it has the name and the type, for example
+`"serialNumber": "**REDACTED** (text)"`.
+
+So a field that only your model has shows no value. If it looks as if it matters
+to your issue, add its value by hand, after checking that it says nothing
+private.
 
 ## Removal
 

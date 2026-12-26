@@ -181,7 +181,8 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
 
         Home Assistant does nothing if it is asking already, or if the user is
         reconfiguring the entry. The entry stays loaded, so that the power state is
-        followed until then.
+        followed until then: `ConfigEntryAuthFailed` would end a setup for good, and
+        stop the polls of an entry that is loaded.
         """
         presented = {CONF_PRESENTED: fault.fingerprint.hex()} if isinstance(fault, TvCertificateError) else None
         self.config_entry.async_start_reauth(self.hass, data=presented)

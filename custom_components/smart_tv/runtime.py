@@ -10,6 +10,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import CONF_FINGERPRINT
 from .coordinator import TvStateCoordinator
+from .line import async_line
 from .samsung.ip_control import IpControlClient
 from .samsung.rest import RestClient
 from .session import create_ip_control_session
@@ -43,5 +44,6 @@ def create_runtime(hass: HomeAssistant, entry: SmartTvConfigEntry) -> SmartTvRun
         host,
         fingerprint=bytes.fromhex(entry.data[CONF_FINGERPRINT]),
         token=entry.data[CONF_ACCESS_TOKEN],
+        line=async_line(hass, str(entry.unique_id)),
     )
     return SmartTvRuntime(rest, ip_control, session, TvStateCoordinator(hass, entry, rest, ip_control))
