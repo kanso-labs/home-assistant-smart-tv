@@ -1,0 +1,171 @@
+# serializer version: 1
+# name: test_everything
+  dict({
+    'entry': dict({
+      'data': dict({
+        'access_token': '**REDACTED** (text)',
+        'fingerprint': '**REDACTED** (text)',
+        'firmware': 'T-FAKE-0001.0',
+        'host': '**REDACTED** (text)',
+        'mac': '**REDACTED** (text)',
+        'model': 'QN55FAKE',
+        'model_id': '23_FAKE_QTV',
+      }),
+      'options': dict({
+      }),
+      'state': 'loaded',
+    }),
+    'ip_control': dict({
+      'answered_at': '2026-01-02T12:00:03+00:00',
+      'certificate_matches': True,
+      'last_answers': dict({
+        'getDeviceInformation': dict({
+          'FWVersion': 'T-FAKE-0001.0',
+          'modelID': '23_FAKE_QTV',
+          'serialNumber': '**REDACTED** (text)',
+        }),
+        'getTVStates': dict({
+          'inputSource': 'HDMI1',
+          'mute': 'muteOff',
+          'note': '**REDACTED** (list)',
+          'pictureMode': 'FilmmakerMode',
+          'pictureSize': '16:9',
+          'soundMode': 'Standard',
+          'speakerSelect': 'internal',
+          'volume': 10,
+        }),
+        'powerControl': dict({
+          'power': 'powerOn',
+        }),
+      }),
+      'last_error': 'CommandRefusedError',
+      'last_error_at': '2026-01-02T12:00:03+00:00',
+      'merged_reads': 0,
+      'methods': dict({
+        'getDeviceInformation': dict({
+          'last_error': None,
+          'last_error_at': None,
+          'supported': True,
+        }),
+        'getTVStates': dict({
+          'last_error': -32002,
+          'last_error_at': '2026-01-02T12:00:03+00:00',
+          'supported': True,
+        }),
+        'inputSourceControl': dict({
+          'last_error': -32001,
+          'last_error_at': '2026-01-02T12:00:03+00:00',
+          'supported': False,
+        }),
+        'powerControl': dict({
+          'last_error': None,
+          'last_error_at': None,
+          'supported': True,
+        }),
+      }),
+      'pauses': 0,
+      'port': 1516,
+      'requests': 11,
+      'state': 'answers',
+      'timeouts': 0,
+    }),
+    'other_integrations': list([
+      dict({
+        'domain': 'cast',
+        'enabled': False,
+      }),
+      dict({
+        'domain': 'samsungtv',
+        'enabled': True,
+      }),
+    ]),
+    'poll': dict({
+      'last_error': None,
+      'succeeded': True,
+    }),
+    'power': dict({
+      'state': 'on',
+      'transitions': list([
+        dict({
+          'at': '2026-01-02T12:00:00+00:00',
+          'from': 'unknown',
+          'to': 'on',
+          'why': 'seen',
+        }),
+        dict({
+          'at': '2026-01-02T12:00:00+00:00',
+          'from': 'on',
+          'to': 'turning_off',
+          'why': 'commanded',
+        }),
+        dict({
+          'at': '2026-01-02T12:00:01+00:00',
+          'from': 'turning_off',
+          'to': 'standby',
+          'why': 'commanded',
+        }),
+        dict({
+          'at': '2026-01-02T12:00:01+00:00',
+          'from': 'standby',
+          'to': 'turning_on',
+          'why': 'commanded',
+        }),
+        dict({
+          'at': '2026-01-02T12:00:03+00:00',
+          'from': 'turning_on',
+          'to': 'on',
+          'why': 'commanded',
+        }),
+      ]),
+    }),
+    'rest': dict({
+      'answered_at': '2026-01-02T12:00:03+00:00',
+      'last_answer': dict({
+        'device': dict({
+          'FrameTVSupport': 'false',
+          'Name': '**REDACTED** (text)',
+          'OS': 'Tizen',
+          'PowerState': 'on',
+          'SN': '**REDACTED** (text)',
+          'SSID': '**REDACTED** (text)',
+          'developerIP': '**REDACTED** (text)',
+          'duid': '**REDACTED** (text)',
+          'friendlyName': '**REDACTED** (text)',
+          'futureCount': '**REDACTED** (number)',
+          'futureField': '**REDACTED** (text)',
+          'futureFlag': '**REDACTED** (true or false)',
+          'futureJson': '**REDACTED** (text)',
+          'futureList': '**REDACTED** (list)',
+          'futureObject': '**REDACTED** (object)',
+          'id': '**REDACTED** (text)',
+          'ip': '**REDACTED** (text)',
+          'model': '23_FAKE_QTV',
+          'modelName': 'QN55FAKE',
+          'name': '**REDACTED** (text)',
+          'neighbour': '**REDACTED** (text)',
+          'networkType': 'wired',
+          'ssid': '**REDACTED** (text)',
+          'type': 'Samsung SmartTV',
+          'udn': '**REDACTED** (text)',
+          'wifiMac': '**REDACTED** (text)',
+        }),
+        'id': '**REDACTED** (text)',
+        'isSupport': dict({
+          'remote_available': 'true',
+          'remote_owner': '**REDACTED** (text)',
+          'remote_touch': False,
+        }),
+        'name': '**REDACTED** (text)',
+        'type': 'Samsung SmartTV',
+        'uri': '**REDACTED** (text)',
+        'version': '2.0.25',
+      }),
+      'last_error': None,
+      'last_error_at': None,
+      'port': 8001,
+      'requests': 5,
+      'state': 'answers',
+      'timeouts': 0,
+    }),
+  })
+# ---

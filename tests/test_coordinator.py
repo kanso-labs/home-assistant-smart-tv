@@ -151,17 +151,27 @@ async def test_another_tv(running: Watched, tv: FakeTv) -> None:
     assert running.coordinator.last_update_success
 
 
-async def test_another_tv_goes_away(running: Watched, tv: FakeTv) -> None:
-    """Once nobody is at the address any more, our TV is off, and not another one."""
+async def test_another_tv_stops_answering(running: Watched, tv: FakeTv) -> None:
+    """It stays another one, and is sent nothing, until our TV says its own ID there."""
+    ours = tv.device
     tv.device = device_answer(duid="uuid:other")
     await running.poll()
     assert error_key(running) == "another_tv"
-    tv.rest_reply = tv.ip_reply = Reply(error=refused())
-    for _ in range(2):
+    asked = len(tv.calls)
+    tv.rest_reply = Reply(error=refused())
+    for _ in range(3):
         await running.poll()
+    assert error_key(running) == "another_tv"
+    for command in (running.coordinator.async_turn_on, running.coordinator.async_turn_off):
+        with pytest.raises(HomeAssistantError) as caught:
+            await running.clock.run(command())
+        assert caught.value.translation_key == "another_tv"
+    assert len(tv.calls) == asked
+    tv.rest_reply = None
+    tv.device = ours
+    await running.poll()
     assert running.coordinator.last_update_success
-    assert running.power() is TvPower.UNREACHABLE
-    assert running.state().is_on is False
+    assert running.state().is_on is True
 
 
 async def test_rest_makes_no_sense_later(running: Watched, tv: FakeTv) -> None:

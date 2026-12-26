@@ -7,7 +7,10 @@ and `getTVStates` answers in both cases, so it never says whether the TV is on.
 
 import asyncio
 import logging
+from collections import deque
 from collections.abc import Callable, Coroutine
+from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 from typing import Any
 
@@ -16,6 +19,7 @@ from .samsung.errors import SmartTvError, TvConnectionError, TvResponseError
 from .samsung.ip_control import PROBE_TIMEOUT, IpControlClient, PowerOnAnswer, Priority
 from .samsung.models import PowerState, TvStates
 from .samsung.rest import TIMEOUT, RestClient
+from .samsung.traffic import now
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -53,6 +57,35 @@ class TvPower(Enum):
     UNREACHABLE = "unreachable"
 
 
+class Why(Enum):
+    """What a change of the power state rests on."""
+
+    # A poll found it, or a turn-on, with nothing to contradict.
+    SEEN = "seen"
+    # A second look, at both interfaces, said the same.
+    CONFIRMED = "confirmed"
+    # Two polls in a row got no answer.
+    NO_ANSWER = "no_answer"
+    # An action asked for it, or did it.
+    COMMANDED = "commanded"
+    # An action was not taken by the TV.
+    REFUSED = "refused"
+    # An action was taken, and did nothing in time.
+    TIMED_OUT = "timed_out"
+    # An action was stopped half way.
+    STOPPED = "stopped"
+
+
+@dataclass(frozen=True, slots=True)
+class PowerChange:
+    """One change of the power state, for the diagnostics."""
+
+    at: datetime
+    before: TvPower
+    after: TvPower
+    why: Why
+
+
 class PowerController:
     """Follows one TV's power state, and changes it."""
 
@@ -78,6 +111,7 @@ class PowerController:
         self._spawn = spawn
         self._changed = changed
         self._state = TvPower.UNKNOWN
+        self.changes: deque[PowerChange] = deque(maxlen=10)
         # While turning on: whether the TV already says that it is on.
         self._reads_on = False
         self._missed = 0
@@ -141,16 +175,18 @@ class PowerController:
             # No answer is no information. Two in a row are.
             self._missed += 1
             if self._missed > 1:
-                self._set(TvPower.UNREACHABLE)
+                self._set(TvPower.UNREACHABLE, Why.NO_ANSWER)
             return
         self._missed = 0
         found = _known(reading)
+        why = Why.SEEN
         if self.is_on is not None and self.is_on is not (found is TvPower.ON):
             await asyncio.sleep(SECOND_LOOK)
             confirmed = await self._async_look_twice()
             if self._runs != runs or confirmed is not reading:
                 return
-        self._set(found)
+            why = Why.CONFIRMED
+        self._set(found, why)
 
     async def _async_look(self) -> PowerState | None:
         """Ask REST, and IP Control if REST does not say."""
@@ -185,8 +221,7 @@ class PowerController:
                 self.stranger = "not_recognized"
             return None
         except SmartTvError:
-            # Nobody there, so no stranger either.
-            self.stranger = None
+            # A stranger that is slow, or off, is still one, until our TV says its ID.
             return None
         if self._device_id is not None and device.device_id != self._device_id:
             self.stranger = "another_tv"
@@ -229,7 +264,7 @@ class PowerController:
         if ip_control is PowerState.ON and self._task is None and self._state is not TvPower.ON:
             # The commands after this one must not wait for the poll to find out.
             self._missed = 0
-            self._set(TvPower.ON)
+            self._set(TvPower.ON, Why.SEEN)
             self._changed(await self._async_first_states())
         if (ip_control or rest) is PowerState.ON:
             return
@@ -280,7 +315,7 @@ class PowerController:
         self._missed = 0
         if self._state in (TvPower.TURNING_ON, TvPower.TURNING_OFF):
             # Stopped half way: the next look tells.
-            self._state = TvPower.UNKNOWN
+            self._set(TvPower.UNKNOWN, Why.STOPPED)
         if not task.cancelled() and (error := task.exception()) is not None:
             # Whoever waits raises it. This is for when nobody does any more.
             _LOGGER.debug("%s failed for %s: %r", task.get_name(), self._name, error)
@@ -298,12 +333,12 @@ class PowerController:
         started = clock()
         # A TV that was shown as on stays so until it says otherwise.
         self._reads_on = before is TvPower.ON
-        self._set(TvPower.TURNING_ON, tell=True)
+        self._set(TvPower.TURNING_ON, Why.COMMANDED, tell=True)
         try:
             answer = await self._ip_control.power_on()
         except SmartTvError:
             # It never reached the TV, or the TV does not take it from us.
-            self._set(before, tell=True)
+            self._set(before, Why.REFUSED, tell=True)
             raise
         repeats = list(REPEATS)
         while self._ip_control.is_starting:
@@ -314,7 +349,7 @@ class PowerController:
             reading = ip_control or (rest if rest is PowerState.ON else None)
             if self._ip_control.fault is not None:
                 self._ip_control.end_starting()
-                self._set(before, tell=True)
+                self._set(before, Why.REFUSED, tell=True)
                 raise self._ip_control.fault
             if reading is not None and (reading is PowerState.ON) is not self._reads_on:
                 self._reads_on = not self._reads_on
@@ -324,7 +359,7 @@ class PowerController:
                 repeats.clear()
             if reading is PowerState.ON and (states := await self._async_first_states()) is not None:
                 self._ip_control.end_starting()
-                self._set(TvPower.ON)
+                self._set(TvPower.ON, Why.COMMANDED)
                 self._changed(states)
                 return
             if (
@@ -338,7 +373,7 @@ class PowerController:
                 answer = await self._async_repeat()
         rest, ip_control = await self._async_ask_both()
         reading = ip_control or rest
-        self._set(TvPower.UNREACHABLE if reading is None else _known(reading), tell=True)
+        self._set(TvPower.UNREACHABLE if reading is None else _known(reading), Why.TIMED_OUT, tell=True)
         if reading is None:
             raise failed("turn_on_no_answer")
         if reading is PowerState.STANDBY:
@@ -366,15 +401,15 @@ class PowerController:
         """
         clock = asyncio.get_running_loop().time
         before = self._state
-        self._set(TvPower.TURNING_OFF, tell=True)
+        self._set(TvPower.TURNING_OFF, Why.COMMANDED, tell=True)
         try:
             await self._ip_control.power_off()
         except TvConnectionError as err:
             if not err.sent:
-                self._set(before, tell=True)
+                self._set(before, Why.REFUSED, tell=True)
                 raise
         except SmartTvError:
-            self._set(before, tell=True)
+            self._set(before, Why.REFUSED, tell=True)
             raise
         started = said_on = clock()
         while clock() - started < POWER_OFF_WINDOW:
@@ -383,12 +418,12 @@ class PowerController:
             if reading is PowerState.ON:
                 said_on = clock()
             elif reading is PowerState.STANDBY or clock() - said_on >= SILENT_OFF:
-                self._set(TvPower.STANDBY, tell=True)
+                self._set(TvPower.STANDBY, Why.COMMANDED, tell=True)
                 return
-        self._set(TvPower.ON, tell=True)
+        self._set(TvPower.ON, Why.TIMED_OUT, tell=True)
         raise failed("turn_off_failed")
 
-    def _set(self, state: TvPower, *, tell: bool = False) -> None:
+    def _set(self, state: TvPower, why: Why, *, tell: bool = False) -> None:
         """Change the state; log when the TV goes away and when it is back."""
         if state is TvPower.UNREACHABLE and not self._gone:
             self._gone = True
@@ -396,6 +431,8 @@ class PowerController:
         elif state in (TvPower.ON, TvPower.STANDBY) and self._gone:
             self._gone = False
             _LOGGER.info("%s answers again", self._name)
+        if state is not self._state:
+            self.changes.append(PowerChange(now(), self._state, state, why))
         self._state = state
         if tell:
             self._changed(None)

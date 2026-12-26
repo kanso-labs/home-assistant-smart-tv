@@ -148,7 +148,7 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
         """Look at the TV once. A TV that is off, or silent, is not a failure."""
         await self._async_let_keys_pass()
         # One lost read is no reason to show IP Control as gone, but one to ask again.
-        doubted = self._ip_control.asked_at if self._ip_control.missed == 1 else None
+        doubted = self._ip_control.missed == 1
         await self.power.async_poll()
         if self.power.stranger is not None:
             raise _update_failed(self.power.stranger)
@@ -158,8 +158,8 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
             except TvResponseError as err:
                 raise _update_failed("strange_answer") from err
             await self._async_read_firmware()
-        asked_at = self._ip_control.asked_at
-        if asked_at == doubted or self.hass.loop.time() - asked_at >= IP_CONTROL_CHECK:
+        unasked = self.hass.loop.time() - self._ip_control.asked_at
+        if (doubted and self._ip_control.missed == 1) or unasked >= IP_CONTROL_CHECK:
             await self.power.async_ask()
         if (fault := self._ip_control.fault) is not None:
             raise _update_failed(key_for(fault))
