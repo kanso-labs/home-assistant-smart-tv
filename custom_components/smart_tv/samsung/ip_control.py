@@ -8,6 +8,7 @@ queue. That queue is also what lets a command overtake the reads of the poll.
 import asyncio
 import json
 import logging
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum, IntEnum
@@ -154,6 +155,15 @@ class IpControlClient:
         self._starting_until = 0.0
         self._stopped_by: TokenRejectedError | TvCertificateError | None = None
         self._logged_params: set[str] = set()
+        # Whether the last request got an answer to our token, and when it was sent;
+        # None and minus infinity before the first one.
+        self.answers: bool | None = None
+        self.asked_at = -math.inf
+
+    @property
+    def fault(self) -> TokenRejectedError | TvCertificateError | None:
+        """Why nothing is sent any more, if that is so."""
+        return self._stopped_by
 
     @property
     def is_starting(self) -> bool:
@@ -201,7 +211,6 @@ class IpControlClient:
         except CommandError as err:
             if err.code == FAILED:
                 return PowerOnAnswer.REFUSED
-            self.end_starting()
             raise
         except TvResponseError:
             # It reached the TV, whatever this answer means.
@@ -331,9 +340,11 @@ class IpControlClient:
             raise TvPausedError
         request_id = self._next_id
         self._next_id += 1
-        started = clock()
-        window = self._starting_until
-        if job.params.get("power") == "powerOn" and not self.is_starting:
+        started = self.asked_at = clock()
+        # A `powerOn` that starts nothing takes back the window it opened, and leaves
+        # alone the one that an earlier `powerOn` did.
+        opens = job.params.get("power") == "powerOn" and not self.is_starting
+        if opens:
             self._starting_until = started + POWER_ON_WINDOW
         try:
             answer = await exchange(
@@ -346,9 +357,9 @@ class IpControlClient:
                 fingerprint=self._fingerprint,
             )
         except TvConnectionError as err:
-            if not err.sent:
-                # What was not sent starts nothing. An earlier one still counts.
-                self._starting_until = window
+            self.answers = False
+            if opens and not err.sent:
+                self.end_starting()
             if clock() - started >= SILENCE and clock() >= self._starting_until:
                 self._paused_until = clock() + PAUSE
             _LOGGER.debug("%s failed: %s", job.method, err)
@@ -358,14 +369,21 @@ class IpControlClient:
             self._paused_until = 0.0
             raise
         except TvCertificateError as err:
-            self._starting_until = window
+            self.answers = False
+            if opens:
+                self.end_starting()
             self._stopped_by = err
             raise
         self._paused_until = 0.0
+        self.answers = True
         try:
             return self._result(answer, request_id, job.method)
-        except TokenRejectedError as err:
-            self._stopped_by = err
+        except CommandError as err:
+            if opens and err.code != FAILED:
+                self.end_starting()
+            if isinstance(err, TokenRejectedError):
+                self.answers = False
+                self._stopped_by = err
             raise
 
     def _body(self, request_id: int, job: _Job) -> bytes:

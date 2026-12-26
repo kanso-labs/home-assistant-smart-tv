@@ -31,6 +31,7 @@ async def test_entry_loads_and_unloads(
     await hass.async_block_till_done()
     assert state(entry) is ConfigEntryState.LOADED
     runtime = entry.runtime_data
+    asked = len(network.calls)
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
@@ -38,7 +39,7 @@ async def test_entry_loads_and_unloads(
     assert runtime.ip_control_session.closed
     with pytest.raises(TvConnectionError):
         await runtime.ip_control.read_power()
-    assert network.calls == []
+    assert len(network.calls) == asked
 
 
 async def test_stopping_home_assistant_closes_everything(

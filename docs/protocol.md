@@ -345,7 +345,10 @@ follow these rules:
   - the IP Control sensor may go off, since the port does refuse connections.
 - **At the end of the window:**
   - if the TV reads off, report that the power-on failed;
-  - if it is still unreachable, mark the TV unavailable;
+  - if it is still unreachable, report that too, and show the TV as off. The
+    entity stays available, because Home Assistant skips an action on an
+    unavailable entity (`helpers/service.py`, 2026.12.3), and then nothing could
+    turn the TV on. The IP Control sensor is what shows that it is unreachable;
   - in both cases a new turn-on is allowed.
 - **After an input change,** a read that gets -32002 is retried for up to 5 s,
   then treated as a refusal (one refused read was seen a few seconds after a
@@ -354,6 +357,12 @@ follow these rules:
   user, and never remember it (the same code answers a transient read during an
   input switch and a lasting refusal of absolute volume on optical). -32601 is
   not remembered either (see IP Control).
+
+**Hypothesis:** `powerOn` is harmless on a TV that is on. Section 10.6 of the
+plan (issue #29) calls it idempotent, and no capture here has it sent to a TV
+that was already on. The integration asks the TV first, and sends `powerOn` to
+one that may be on only when neither interface answers. To check in the first
+supervised run.
 
 Whether power-on works after a whole night in standby, with and without the fork
 polling, stays open: Rodrigo will run it another day (V1's other half). Whether

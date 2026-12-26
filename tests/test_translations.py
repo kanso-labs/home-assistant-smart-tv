@@ -50,3 +50,14 @@ def test_same_placeholders(english: dict[str, str], portuguese: dict[str, str]) 
     names = re.compile(r"\{(\w+)\}")
     for key, text in english.items():
         assert sorted(names.findall(text)) == sorted(names.findall(portuguese[key])), key
+
+
+def test_errors_have_words(english: dict[str, str]) -> None:
+    """Every error that the code names is translated, and no translation is left over."""
+    source = Path(__file__).parent.parent / "custom_components" / "smart_tv"
+    code = "".join(path.read_text(encoding="utf-8") for path in source.glob("*.py"))
+    translated = {key.split(".")[1] for key in english if key.startswith("exceptions.")}
+    named = set(re.findall(r'(?:failed|not_now)\("(\w+)"\)|return "(\w+)"|stranger = "(\w+)"', code))
+    keys = {key for groups in named for key in groups if key}
+    assert translated <= keys
+    assert set(re.findall(r'(?:failed|not_now)\("(\w+)"\)', code)) <= translated

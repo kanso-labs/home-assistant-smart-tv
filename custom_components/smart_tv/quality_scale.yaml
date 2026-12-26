@@ -5,7 +5,7 @@
 rules:
   # Bronze
   action-setup: todo
-  appropriate-polling: todo
+  appropriate-polling: done
   brands: done
   common-modules: todo
   config-flow: done
@@ -31,7 +31,7 @@ rules:
   docs-installation-parameters: todo
   entity-unavailable: todo
   integration-owner: done
-  log-when-unavailable: todo
+  log-when-unavailable: done
   parallel-updates: todo
   reauthentication-flow: todo
   test-coverage: done
@@ -52,7 +52,7 @@ rules:
   entity-device-class: todo
   entity-disabled-by-default: todo
   entity-translations: todo
-  exception-translations: todo
+  exception-translations: done
   icon-translations: todo
   reconfiguration-flow: todo
   repair-issues: todo

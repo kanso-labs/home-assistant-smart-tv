@@ -10,6 +10,7 @@ Home Assistant's own `aioclient_mock` uses, but with every argument visible.
 
 import asyncio
 import json
+import math
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from types import SimpleNamespace
@@ -25,6 +26,10 @@ MAC = "00:00:5E:00:53:02"
 SERIAL = "SERIAL0002"
 TOKEN = "FAKE-TV-ACCESS"
 FINGERPRINT = bytes(range(32))
+
+# Measured on the Q70C, round C of V1 in docs/protocol.md.
+SILENT_FOR = 8.6
+REST_IS_LATER = 11
 
 FAILED = {"code": -32002, "data": "Failed", "message": "Server error"}
 METHOD_NOT_FOUND = {"code": -32601, "message": "Method not found"}
@@ -138,13 +143,39 @@ class FakeTv:
     # Set to answer every IP Control request with this instead.
     ip_reply: Reply | None = None
     # What a method does the next times it is called, in order, before it is itself
-    # again: an error object, or a whole reply.
+    # again: an error object, or a whole reply. Also by `powerOn` and `powerOff`.
     script: dict[str, list[Json | Reply]] = field(default_factory=dict)
+
+    # How long the TV takes to do what `powerOn` and `powerOff` ask; None: for ever.
+    turns_on_after: float | None = 0
+    turns_off_after: float | None = 0
+    # Set for a TV that turns on without answering `powerOn`, and is gone from the
+    # network this long meanwhile, as the Q70C does: requests time out at first, and
+    # are refused later. REST is back later than IP Control.
+    restarts_for: float | None = None
 
     requests: list[Request] = field(default_factory=list)
     # Every IP Control call that reached the TV: the method and its parameters.
     calls: list[tuple[str, Json]] = field(default_factory=list)
     _busy: bool = False
+    _switches: list[tuple[float, bool]] = field(default_factory=list)
+    _silent_until: float = 0
+    _away_until: float = -math.inf
+
+    def switch(self, *, on: bool, after: float | None = 0) -> None:
+        """Turn the TV on or off, as its own remote would, now or later."""
+        if after:
+            self._switches.append((asyncio.get_running_loop().time() + after, on))
+        elif after is not None:
+            self.power = "powerOn" if on else "powerOff"
+            self.device["device"]["PowerState"] = "on" if on else "standby"
+
+    def _catch_up(self) -> None:
+        """Do what was to happen by now."""
+        now = asyncio.get_running_loop().time()
+        for switch in [switch for switch in self._switches if switch[0] <= now]:
+            self._switches.remove(switch)
+            self.switch(on=switch[1])
 
     def session(self) -> aiohttp.ClientSession:
         """A session whose every request this TV answers."""
@@ -165,11 +196,21 @@ class FakeTv:
         request = Request(method, URL(url), dict(headers or {}), data, options)
         self.requests.append(request)
         await asyncio.sleep(0)
+        self._catch_up()
         async with asyncio.timeout(options["timeout"].total):
+            await self._be_away(request)
             reply = await self.handler(request)(request)
         if reply.error is not None:
             raise reply.error
         return cast(aiohttp.ClientResponse, _FakeResponse(reply))
+
+    async def _be_away(self, request: Request) -> None:
+        """Fail a request that comes while the TV's network services restart."""
+        now = asyncio.get_running_loop().time()
+        if now < self._silent_until:
+            await asyncio.sleep(1000)
+        if now < self._away_until + (REST_IS_LATER if request.url.port == 8001 else 0):
+            raise refused()
 
     def handler(self, request: Request) -> Handler:
         """The interface that a request is for."""
@@ -178,7 +219,9 @@ class FakeTv:
 
     async def _rest(self, request: Request) -> Reply:
         if self.rest_script:
-            return self.rest_script.pop(0)
+            reply = self.rest_script.pop(0)
+            await asyncio.sleep(reply.delay)
+            return reply
         if self.rest_reply is not None:
             return self.rest_reply
         if request.url.path == "/api/v2/":
@@ -217,8 +260,12 @@ class FakeTv:
         self.calls.append((method, params))
 
         reply = self.ip_reply
-        if reply is None and self.script.get(method):
-            step = self.script[method].pop(0)
+        # `powerControl` reads and writes. Its writes can be scripted apart, by value.
+        name = str(params.get("power"))
+        if not self.script.get(name):
+            name = method
+        if reply is None and self.script.get(name):
+            step = self.script[name].pop(0)
             reply = step if isinstance(step, Reply) else self._envelope(call, error=step)
         if reply is not None:
             await asyncio.sleep(reply.delay or self.latency)
@@ -230,6 +277,12 @@ class FakeTv:
             return self._envelope(call, result={"AccessToken": self.next_token})
         if token not in self.tokens:
             return self._envelope(call, error=UNAUTHORIZED)
+        if params.get("power") == "powerOn" and self.restarts_for is not None:
+            self._silent_until = asyncio.get_running_loop().time() + SILENT_FOR
+            self._away_until = asyncio.get_running_loop().time() + self.restarts_for
+            self.switch(on=True)
+            await asyncio.sleep(1000)
+        self._catch_up()
         return self._envelope(call, **self._perform(method, params))
 
     def _envelope(self, call: Json, **answer: Any) -> Reply:
@@ -239,8 +292,11 @@ class FakeTv:
     def _perform(self, method: str, params: Json) -> Json:
         """Do what a method does, and return the result or the error."""
         if method == "powerControl":
-            self.power = params.get("power", self.power)
-            return {"result": {"power": self.power}}
+            power = params.get("power")
+            if power is not None:
+                on = power == "powerOn"
+                self.switch(on=on, after=self.turns_on_after if on else self.turns_off_after)
+            return {"result": {"power": power or self.power}}
         if method == "getTVStates":
             return {"result": self.states}
         if method == "getDeviceInformation":
