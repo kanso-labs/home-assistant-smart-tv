@@ -4,7 +4,6 @@ import asyncio
 import json
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 from homeassistant.config_entries import (
@@ -468,17 +467,27 @@ async def test_turn_on_behind_the_question(watched: Watched, tv: FakeTv) -> None
 
 
 async def test_new_token_at_a_new_address(watched: Watched, tv: FakeTv) -> None:
-    """The client that still has the old address is not given the new token."""
+    """The client at the old address never gets the new token, also when a second flow finds the new one stored."""
     await watched.start()
     tv.tokens.clear()
+    tv.host, tv.alias = "new.example", HOST
     flow = await reconfigure(watched, "address")
-    old = watched.entry.runtime_data.ip_control
-    tv.host = "new.example"
     assert await flow.send({CONF_HOST: "new.example"}) == "reauth_confirm"
     assert await flow.send() == "ip_control"
-    with patch.object(old, "renew") as renew:
-        assert await flow.pair() == "reconfigure_successful"
-    renew.assert_not_called()
+    for pairings in (1, 2):
+        assert await flow.send(NO_TOKEN) == "pairing"
+        await watched.clock.advance(1)
+        assert watched.count("createAccessToken") == pairings
+        # Left right after "Allow", so nothing reloads the entry.
+        watched.hass.config_entries.flow.async_abort(flow.result["flow_id"])
+        assert watched.entry.data[CONF_HOST] == "new.example"
+        await watched.clock.advance(35)
+        flow = await reconfigure(watched, "pair_again")
+    sent = [request.body or b"" for request in tv.requests if request.url.host == HOST]
+    assert any(TOKEN.encode() in body for body in sent)
+    assert not any(tv.next_token.encode() in body for body in sent)
+    watched.hass.config_entries.flow.async_abort(flow.result["flow_id"])
+    assert await watched.clock.run(watched.hass.config_entries.async_reload(watched.entry.entry_id))
     await works_again(watched, access_token=tv.next_token, host="new.example")
 
 

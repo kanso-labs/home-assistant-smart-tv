@@ -408,11 +408,10 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
         """
         if self._entry is None or self._entry_is_gone():
             return
-        before = self._entry.data
-        self.hass.config_entries.async_update_entry(self._entry, data={**before, **self._renewed(token)})
+        self.hass.config_entries.async_update_entry(self._entry, data={**self._entry.data, **self._renewed(token)})
         runtime: SmartTvRuntime | None = getattr(self._entry, "runtime_data", None)
-        if runtime is not None and before[CONF_HOST] == self._host:
-            runtime.ip_control.renew(token, self._fingerprint)
+        if runtime is not None:
+            runtime.ip_control.renew(self._host, token, self._fingerprint)
 
     def _renewed(self, token: str) -> dict[str, Any]:
         """What changes in an entry: the token, and whom it is for."""

@@ -194,12 +194,15 @@ class IpControlClient:
         """Say that the TV is ready, or did not turn on: its silence counts again."""
         self._starting_until = 0.0
 
-    def renew(self, token: str, fingerprint: bytes) -> None:
+    def renew(self, host: str, token: str, fingerprint: bytes) -> None:
         """Go on with the token that the TV has just handed out, which ends the old one.
 
         The fingerprint is that of the certificate that it came from, which the user
-        has confirmed if it is another one.
+        has confirmed if it is another one. A client for another address than the one
+        that it came from does not get it: somebody else may be there.
         """
+        if self._url != self._url.with_host(host):
+            return
         self._token = token
         self._fingerprint = fingerprint
         self._stopped_by = None

@@ -393,13 +393,16 @@ async def test_renewed(tv: FakeTv, clock: Clock, client: IpControlClient) -> Non
     tv.tokens = {"FAKE-NEW-ACCESS"}
     with pytest.raises(TokenRejectedError):
         await clock.run(client.read_power())
-    client.renew("FAKE-NEW-ACCESS", FINGERPRINT)
+    client.renew(HOST, "FAKE-NEW-ACCESS", FINGERPRINT)
     assert client.fault is None
     assert await clock.run(client.read_power()) is PowerState.ON
     tv.fingerprint = bytes(range(50, 82))
     with pytest.raises(TvCertificateError):
         await clock.run(client.read_power())
-    client.renew("FAKE-NEW-ACCESS", tv.fingerprint)
+    client.renew("new.example", "FAKE-NEW-ACCESS", tv.fingerprint)
+    with pytest.raises(TvCertificateError):
+        await clock.run(client.read_power())
+    client.renew(HOST, "FAKE-NEW-ACCESS", tv.fingerprint)
     assert await clock.run(client.read_power()) is PowerState.ON
     tv.fingerprint = FINGERPRINT
     with pytest.raises(TvCertificateError):
