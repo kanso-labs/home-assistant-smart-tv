@@ -14,15 +14,15 @@ The work is tracked as issues on the organization's
 one pull request. Nothing in this repository holds the roadmap; read the issue
 you are working on.
 
-| Path                            | What it is                                                                       |
-| ------------------------------- | -------------------------------------------------------------------------------- |
-| `custom_components/smart_tv`    | The integration                                                                  |
-| `tests/`                        | pytest, through Home Assistant's own `pytest-homeassistant`                      |
-| `.github/workflows`             | `Lint` and `Test`, each ending in a job of that name for the ruleset to require  |
-| `scripts/capture.py`            | The capture script for a live TV: standard library only, sanitizes at the source |
-| `docs/protocol.md`              | Protocol facts from our own captures of a live TV                                |
-| `docs/manual-test-checklist.md` | What to check on a real TV before a release                                      |
-| `docs/limitations.md`           | What each known limitation in the README rests on                                |
+| Path                            | What it is                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `custom_components/smart_tv`    | The integration                                                                                  |
+| `tests/`                        | pytest, through Home Assistant's own `pytest-homeassistant`                                      |
+| `.github/workflows`             | `Lint` and `Test`, each ending in a job of that name for the ruleset to require, and the release |
+| `scripts/capture.py`            | The capture script for a live TV: standard library only, sanitizes at the source                 |
+| `docs/protocol.md`              | Protocol facts from our own captures of a live TV                                                |
+| `docs/manual-test-checklist.md` | What to check on a real TV before a release                                                      |
+| `docs/limitations.md`           | What each known limitation in the README rests on                                                |
 
 ## Commands
 
@@ -183,16 +183,25 @@ from the Home Assistant host.
 ## Releases
 
 HACS installs an integration from its GitHub releases, so nothing reaches an
-installed instance until a release is cut. release-please will cut them, through
-the shared workflow in
-[`kanso-labs/actions`](https://github.com/kanso-labs/actions), once its workflow
-is added. The first release is meant to be a usable v0.1.0, not a skeleton.
+installed instance until a release is cut. release-please cuts them, through the
+shared workflow in
+[`kanso-labs/actions`](https://github.com/kanso-labs/actions). Every push to
+`main` keeps one release pull request current, and only the daily run, at 12:15
+UTC, merges it. So whatever is on `main` by then ships, with nobody asked: a
+change that a real TV has to confirm is checked on one before it is merged. The
+workflow can be started by hand to propose again, not to release.
 
-- **`feat` and `fix` release, and nothing else does.** Below 1.0.0, `feat` takes
-  a minor and `fix` a patch. Every other type, `deps` included, is hidden from
-  the changelog.
-- **`manifest.json`'s `version` is written by release-please.** Never edit it by
-  hand.
+- **`feat` and `fix` release.** Below 1.0.0, `feat` takes a minor and `fix` a
+  patch. Two rare types, `perf` and `revert`, are in the changelog too, and
+  release a patch. Every other type, `deps` included, is hidden from it.
+- **`manifest.json`'s `version` is written by release-please**, with
+  `.release-please-manifest.json`. Never edit either by hand;
+  `tests/test_release.py` holds them together.
+- **Only the organization's application can create a `v*` tag**, so a release
+  cannot be tagged by hand.
+- **1.0.0 is chosen, not reached**: `release-as` in
+  `release-please-config.json`, set in one pull request and removed in the next.
+  A `Release-As:` footer would be lost in the squash.
 - **A breaking change carries its migration note in the pull request body**, in
   a `BEGIN_COMMIT_OVERRIDE` block, because the squash keeps only the title.
 
@@ -231,7 +240,7 @@ only thing release-please reads, so it is a Conventional Commit:
 | Type of the pull request title | Effect               |
 | ------------------------------ | -------------------- |
 | `feat`                         | releases, minor bump |
-| `fix`                          | releases, patch bump |
+| `fix`, `perf`, `revert`        | releases, patch bump |
 | anything else                  | no release           |
 
 A `!` marks a breaking change, which also takes a minor below 1.0.0.
