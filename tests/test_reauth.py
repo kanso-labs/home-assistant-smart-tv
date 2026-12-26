@@ -410,9 +410,42 @@ async def test_pair_again(watched: Watched, tv: FakeTv) -> None:
     # The TV has forgotten the old token, and the entry has the new one at once.
     await watched.clock.run(key)
     assert ("remoteKeyControl", {"remoteKey": "cursorUp"}) in tv.calls
-    assert watched.entry.data[CONF_ACCESS_TOKEN] == TOKEN
+    assert watched.entry.data[CONF_ACCESS_TOKEN] == tv.next_token
     assert await flow.send() == "reconfigure_successful"
     await works_again(watched, access_token=tv.next_token)
+
+
+@pytest.mark.parametrize("state", ["loaded", "setup_retry", "new_certificate"])
+async def test_flow_left_after_allow(watched: Watched, tv: FakeTv, state: str) -> None:
+    """The new token is stored before the last step, so it outlives a flow that nobody finishes, and a restart."""
+    if state == "setup_retry":
+        tv.tokens.clear()
+        watched.entry.add_to_hass(watched.hass)
+        await watched.clock.run(watched.hass.config_entries.async_setup(watched.entry.entry_id))
+    else:
+        await watched.start()
+        tv.tokens.clear()
+        await watched.clock.advance(15)
+    flow = await reauth(watched)
+    await flow.send()
+    if state == "new_certificate":
+        tv.fingerprint = OTHER
+        assert await flow.send(NO_TOKEN) == "certificate_changed"
+        assert await flow.send() == "ip_control"
+    assert await flow.send(NO_TOKEN) == "pairing"
+    await watched.clock.advance(1)
+    # "Allow" was chosen, and the browser is closed.
+    assert watched.count("createAccessToken") == 1
+    watched.hass.config_entries.flow.async_abort(flow.result["flow_id"])
+    assert watched.entry.data[CONF_ACCESS_TOKEN] == tv.next_token
+    if state == "loaded":
+        await watched.clock.advance(15)
+        assert shown(watched)["media_player.fake_tv"] == "on"
+    # As a restart does, it starts from what is stored.
+    assert await watched.clock.run(watched.hass.config_entries.async_reload(watched.entry.entry_id))
+    fingerprint = OTHER if state == "new_certificate" else FINGERPRINT
+    await works_again(watched, access_token=tv.next_token, fingerprint=fingerprint.hex())
+    assert watched.count("createAccessToken") == 1
 
 
 async def test_turn_on_behind_the_question(watched: Watched, tv: FakeTv) -> None:

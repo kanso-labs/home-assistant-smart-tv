@@ -170,14 +170,7 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
         """Create the entry, with what the TV says about itself, or update the one there is."""
         assert self._token is not None
         if self._entry is not None:
-            return self.async_update_reload_and_abort(
-                self._entry,
-                data_updates={
-                    CONF_ACCESS_TOKEN: self._token,
-                    CONF_FINGERPRINT: self._fingerprint.hex(),
-                    CONF_HOST: self._host,
-                },
-            )
+            return self.async_update_reload_and_abort(self._entry, data_updates=self._renewed(self._token))
         assert self._device is not None
         firmware = None
         async with self._client(self._token) as client:
@@ -399,16 +392,28 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
         return token
 
     def _hand_on(self, token: str) -> None:
-        """Give the entry its new token at once.
+        """Store the entry's new token at once, and give it to the client that is running.
 
-        The TV no longer knows the old one, and what waited behind the question is sent
-        before the entry is reloaded.
+        The TV no longer knows the old one. The flow may be left before its last step, and
+        what waited behind the question is sent before that step reloads the entry. A
+        reload from here would end the flow.
         """
-        runtime: SmartTvRuntime | None = getattr(self._entry, "runtime_data", None)
-        if runtime is None or self._host != self._existing_entry.data[CONF_HOST]:
+        if self._entry is None:
             return
-        if self._fingerprint.hex() == self._existing_entry.data[CONF_FINGERPRINT]:
+        before = self._entry.data
+        self.hass.config_entries.async_update_entry(self._entry, data={**before, **self._renewed(token)})
+        same_tv = all(before[key] == self._entry.data[key] for key in (CONF_FINGERPRINT, CONF_HOST))
+        runtime: SmartTvRuntime | None = getattr(self._entry, "runtime_data", None)
+        if runtime is not None and same_tv:
             runtime.ip_control.renew_token(token)
+
+    def _renewed(self, token: str) -> dict[str, Any]:
+        """What changes in an entry: the token, and whom it is for."""
+        return {
+            CONF_ACCESS_TOKEN: token,
+            CONF_FINGERPRINT: self._fingerprint.hex(),
+            CONF_HOST: self._host,
+        }
 
     @asynccontextmanager
     async def _client(self, token: str | None) -> AsyncGenerator[IpControlClient]:
