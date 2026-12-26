@@ -119,9 +119,10 @@ the VPN (2026-12-23, read; fixture `standby-rest.json`).
   photographed, 2026-12-25). The name is misleading.
 - `device.firmwareVersion` is `Unknown`.
 - `device.developerMode` is `1` and `device.developerIP` names a machine on the
-  home network. Diagnostics must redact `developerIP` and `ip`, and also
-  `wifiMac`, `id`, `duid` and `udn`, `getDeviceInformation`'s `serialNumber`,
-  and the token.
+  home network. Private in the answers are `developerIP` and `ip`, and also
+  `name`, `wifiMac`, `id`, `duid`, `udn` and `uri`, and `getDeviceInformation`'s
+  `serialNumber`. Diagnostics show only the fields that are known to be
+  harmless, and none of these is.
 - **`device.PowerState` has three values**: `on`; `standby` for at least the
   first 12 minutes after a power-off; and `""`, an empty string, after a long
   standby (read for six hours on 2026-12-23 with the screen off, seen). When it
