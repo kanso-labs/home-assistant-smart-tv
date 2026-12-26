@@ -57,7 +57,9 @@ def test_errors_have_words(english: dict[str, str]) -> None:
     source = Path(__file__).parent.parent / "custom_components" / "smart_tv"
     code = "".join(path.read_text(encoding="utf-8") for path in source.glob("*.py"))
     translated = {key.split(".")[1] for key in english if key.startswith("exceptions.")}
-    named = set(re.findall(r'(?:failed|not_valid)\(\s*"(\w+)"|return "(\w+)"|stranger = "(\w+)"', code))
+    named = set(
+        re.findall(r'(?:failed|not_valid)\(\s*"(\w+)"|return "(\w+)"|stranger = "(\w+)"|translation_key="(\w+)"', code)
+    )
     keys = {key for groups in named for key in groups if key}
     assert translated <= keys
     assert set(re.findall(r'(?:failed|not_valid)\(\s*"(\w+)"', code)) <= translated

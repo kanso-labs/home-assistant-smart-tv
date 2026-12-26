@@ -1,18 +1,26 @@
 """An entry whose TV rejects the token or presents another certificate, and reconfiguring one."""
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
-from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_RECONFIGURE, ConfigEntryState, ConfigFlowResult
+from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    SOURCE_RECONFIGURE,
+    SOURCE_USER,
+    ConfigEntryState,
+    ConfigFlowResult,
+)
 from homeassistant.const import CONF_ACCESS_TOKEN, CONF_HOST
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.smart_tv.const import CONF_FINGERPRINT, DOMAIN
-from tests.fakes.fake_tv import FAILED, FINGERPRINT, HOST, TOKEN, FakeTv, Reply, device_answer, refused
+from custom_components.smart_tv.line import async_line
+from tests.fakes.fake_tv import FAILED, FINGERPRINT, HOST, TOKEN, UUID, FakeTv, Reply, device_answer, refused
 from tests.watched import Watched
 
 OTHER = bytes(range(100, 132))
@@ -399,8 +407,120 @@ async def test_pair_again(watched: Watched, tv: FakeTv) -> None:
     await watched.clock.advance(19)
     assert [method for method, _ in tv.calls[asked - 1 :]] == ["createAccessToken"]
     tv.latency = 0.1
-    # The TV may already have forgotten the old token.
-    with pytest.raises(HomeAssistantError):
-        await watched.clock.run(key)
+    # The TV has forgotten the old token, and the entry has the new one at once.
+    await watched.clock.run(key)
+    assert ("remoteKeyControl", {"remoteKey": "cursorUp"}) in tv.calls
+    assert watched.entry.data[CONF_ACCESS_TOKEN] == TOKEN
     assert await flow.send() == "reconfigure_successful"
     await works_again(watched, access_token=tv.next_token)
+
+
+async def test_turn_on_behind_the_question(watched: Watched, tv: FakeTv) -> None:
+    """It goes out with the new token, after an "Allow" on a TV that is then turned off."""
+    await watched.start()
+    flow = await reconfigure(watched, "pair_again")
+    tv.latency = 20
+    assert await flow.send(NO_TOKEN) == "pairing"
+    await watched.clock.advance(1)
+    tv.switch(on=False)
+    turning_on = watched.start_action("media_player", "turn_on")
+    await watched.clock.advance(18)
+    assert watched.count("powerControl", power="powerOn") == 0
+    tv.latency = 0.1
+    await watched.clock.run(turning_on)
+    assert watched.count("powerControl", power="powerOn") == 1
+    assert await flow.send() == "reconfigure_successful"
+    await works_again(watched, access_token=tv.next_token)
+
+
+@pytest.mark.parametrize("changed", ["address", "certificate"])
+async def test_new_token_of_a_changed_tv(watched: Watched, tv: FakeTv, changed: str) -> None:
+    """A client that still has the old address or certificate is not given the new token."""
+    await watched.start()
+    if changed == "address":
+        tv.tokens.clear()
+    flow = await reconfigure(watched, changed if changed == "address" else "pair_again")
+    old = watched.entry.runtime_data.ip_control
+    if changed == "address":
+        tv.host = "new.example"
+        assert await flow.send({CONF_HOST: "new.example"}) == "reauth_confirm"
+    else:
+        tv.fingerprint = OTHER
+        assert await flow.send(NO_TOKEN) == "certificate_changed"
+    assert await flow.send() == "ip_control"
+    with patch.object(old, "renew_token") as renew_token:
+        assert await flow.pair() == "reconfigure_successful"
+    renew_token.assert_not_called()
+    expected = {"host": "new.example"} if changed == "address" else {"fingerprint": OTHER.hex()}
+    await works_again(watched, access_token=tv.next_token, **expected)
+
+
+async def test_setup_is_tried_again_during_the_question(watched: Watched, tv: FakeTv) -> None:
+    """An entry whose token was rejected at setup sends nothing while the user pairs."""
+    tv.tokens = {"FAKE-OTHER-ACCESS"}
+    watched.entry.add_to_hass(watched.hass)
+    await watched.clock.run(watched.hass.config_entries.async_setup(watched.entry.entry_id))
+    flow = await reauth(watched)
+    await flow.send()
+    tv.script["createAccessToken"] = [Reply(error=TimeoutError(), delay=29)]
+    assert await flow.send(NO_TOKEN) == "pairing"
+    asked = len(tv.calls)
+    # Home Assistant tries again after 5 s, 10 s and so on.
+    await watched.clock.advance(28)
+    assert len(tv.calls) == asked
+    assert watched.entry.state is ConfigEntryState.SETUP_RETRY
+    assert watched.entry.error_reason_translation_key == "pairing_under_way"
+    await watched.clock.advance(2)
+    flow = await reauth(watched)
+    assert flow.where() == "ip_control"
+    assert flow.error() == "prompt_not_accepted"
+    # Without the question, the setup goes on by itself, and still has the wrong token.
+    await watched.clock.advance(90)
+    assert len(tv.calls) > asked
+    assert watched.entry.error_reason_translation_key == "token_rejected"
+    assert await flow.pair() == "reauth_successful"
+    await works_again(watched, access_token=tv.next_token)
+
+
+async def test_reload_during_the_question(watched: Watched, tv: FakeTv) -> None:
+    """The setup gives up after 5 s, and the end of the flow sets the entry up."""
+    await watched.start()
+    flow = await reconfigure(watched, "pair_again")
+    tv.latency = 20
+    assert await flow.send(NO_TOKEN) == "pairing"
+    asked = len(tv.calls)
+    await watched.clock.advance(2)
+    reloading = asyncio.ensure_future(watched.hass.config_entries.async_reload(watched.entry.entry_id))
+    await watched.clock.advance(4.5)
+    assert not reloading.done()
+    await watched.clock.advance(1)
+    assert reloading.done()
+    assert watched.entry.state is ConfigEntryState.SETUP_RETRY
+    await watched.clock.advance(12)
+    assert [method for method, _ in tv.calls[asked - 1 :]] == ["createAccessToken"]
+    tv.latency = 0.1
+    await watched.clock.advance(2)
+    assert await flow.send() == "reconfigure_successful"
+    await works_again(watched, access_token=tv.next_token)
+
+
+async def test_setup_waits_for_a_short_conversation(watched: Watched, tv: FakeTv) -> None:
+    """A flow that only checks something does not make the setup fail."""
+    await watched.start()
+    line = async_line(watched.hass, UUID)
+    await line.acquire()
+    reloading = asyncio.ensure_future(watched.hass.config_entries.async_reload(watched.entry.entry_id))
+    await watched.clock.advance(4)
+    line.release()
+    assert await watched.clock.run(reloading)
+    assert watched.entry.state is ConfigEntryState.LOADED
+
+
+async def test_flow_for_a_new_tv_has_the_same_line(watched: Watched, tv: FakeTv) -> None:
+    """A first flow, begun before the entry was there, keeps the entry waiting too."""
+    flows = watched.hass.config_entries.flow
+    result = await watched.clock.run(flows.async_init(DOMAIN, context={"source": SOURCE_USER}, data={CONF_HOST: HOST}))
+    flow = Flow(watched, result)
+    tv.latency = 20
+    assert await flow.send(NO_TOKEN) == "pairing"
+    assert async_line(watched.hass, UUID).locked()

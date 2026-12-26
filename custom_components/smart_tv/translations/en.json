@@ -117,6 +117,9 @@
     "not_supported": {
       "message": "This TV does not support that."
     },
+    "pairing_under_way": {
+      "message": "The TV is being paired or checked right now. This goes on when that is done."
+    },
     "refused": {
       "message": "The TV refused. It may not allow this at the moment."
     },
