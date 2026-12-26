@@ -49,12 +49,25 @@
       }
     }
   },
+  "entity": {
+    "binary_sensor": {
+      "ip_control": {
+        "name": "IP Control"
+      }
+    }
+  },
   "exceptions": {
     "another_tv": {
       "message": "Another TV answers at this address."
     },
     "certificate_changed": {
       "message": "The TV presents another certificate than the one it was set up with, so nothing was sent to it."
+    },
+    "delay_not_possible": {
+      "message": "The delay between two keys can be from 0 to {most} seconds."
+    },
+    "hold_not_possible": {
+      "message": "Keys cannot be held down on this TV, only pressed. Leave out hold_secs."
     },
     "input_not_selected": {
       "message": "The TV did not change to this input."
@@ -83,6 +96,9 @@
     "token_rejected": {
       "message": "The TV no longer accepts the access token of Home Assistant."
     },
+    "too_many_repeats": {
+      "message": "Keys can be repeated at most {most} times."
+    },
     "turn_off_failed": {
       "message": "The TV did not turn off."
     },
@@ -97,6 +113,9 @@
     },
     "tv_is_starting": {
       "message": "The TV is still starting."
+    },
+    "unknown_key": {
+      "message": "This TV has no key called \"{key}\". It has: {keys}."
     },
     "unknown_source": {
       "message": "This TV has no source called \"{source}\". It has: {sources}."

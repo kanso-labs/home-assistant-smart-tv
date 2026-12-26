@@ -67,6 +67,23 @@ its expected result; tick it with the kind of evidence it rests on, as
 - [ ] An input with nothing connected fails with "The TV refused".
 - [ ] A volume command while the TV is off fails with "The TV is off".
 
+## Remote and IP Control
+
+- [ ] `remote.send_command` with KEY_HOME, then KEY_RIGHT three times (by
+      `num_repeats`), then KEY_RETURN: seen on the screen, in that order.
+- [ ] The keys that nobody has pressed on a Q70C yet, one at a time, with what
+      each does: KEY_ENTER, KEY_PLAY, KEY_PAUSE, KEY_STOP, KEY_FF, KEY_REWIND,
+      KEY_0 to KEY_9, KEY_MINUS, KEY_CAPTION, the four colours, KEY_CHUP,
+      KEY_CHDOWN, KEY_VOLUP, KEY_VOLDOWN and, last, KEY_POWER.
+- [ ] The TV turned off with its own remote in the middle of a long run of keys
+      (KEY_RIGHT, `num_repeats: 60`): the action fails with "The TV is off"
+      within about 5 s, and the TV stays off.
+- [ ] KEY_POWER right after the TV was turned off with its own remote: "The TV
+      is off", and it stays off.
+- [ ] An unknown key fails with the list of the keys there are.
+- [ ] "IP Control" is on. With IP Remote disabled in the TV's menu it is off
+      within 20 s, or a little over a minute in standby.
+
 ## Device
 
 - [ ] The device shows the model, the model ID, the firmware and the MAC address

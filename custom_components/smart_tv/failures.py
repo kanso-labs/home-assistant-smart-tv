@@ -17,12 +17,12 @@ from .samsung.errors import (
 )
 
 
-def failed(key: str, **words: str) -> HomeAssistantError:
+def failed(key: str, /, **words: str) -> HomeAssistantError:
     """The error for something that the TV did not do."""
     return HomeAssistantError(translation_domain=DOMAIN, translation_key=key, translation_placeholders=words)
 
 
-def not_valid(key: str, **words: str) -> ServiceValidationError:
+def not_valid(key: str, /, **words: str) -> ServiceValidationError:
     """The error for something that this TV cannot do, or not in its present state."""
     return ServiceValidationError(translation_domain=DOMAIN, translation_key=key, translation_placeholders=words)
 

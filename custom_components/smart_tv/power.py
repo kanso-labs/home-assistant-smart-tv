@@ -205,12 +205,8 @@ class PowerController:
         except SmartTvError:
             return None
 
-    async def async_check_ip_control(self) -> None:
-        """See whether IP Control still answers, which the client remembers."""
-        await self._async_ask_ip_control(Priority.BACKGROUND)
-
     async def async_ask(self) -> PowerState | None:
-        """Ask the TV now, for a command that should not reach a TV that is off."""
+        """Ask IP Control now, whatever became of the last request."""
         return await self._async_ask_ip_control(Priority.USER)
 
     # Turning on and off.

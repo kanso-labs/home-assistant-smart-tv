@@ -49,12 +49,25 @@
       }
     }
   },
+  "entity": {
+    "binary_sensor": {
+      "ip_control": {
+        "name": "Controle IP"
+      }
+    }
+  },
   "exceptions": {
     "another_tv": {
       "message": "Outra TV responde neste endereço."
     },
     "certificate_changed": {
       "message": "A TV apresenta um certificado diferente do que tinha quando foi configurada, então nada foi enviado a ela."
+    },
+    "delay_not_possible": {
+      "message": "O intervalo entre duas teclas pode ser de 0 a {most} segundos."
+    },
+    "hold_not_possible": {
+      "message": "Nesta TV as teclas não podem ser mantidas pressionadas, só apertadas. Deixe hold_secs de fora."
     },
     "input_not_selected": {
       "message": "A TV não mudou para esta entrada."
@@ -83,6 +96,9 @@
     "token_rejected": {
       "message": "A TV não aceita mais o token de acesso do Home Assistant."
     },
+    "too_many_repeats": {
+      "message": "As teclas podem ser repetidas no máximo {most} vezes."
+    },
     "turn_off_failed": {
       "message": "A TV não desligou."
     },
@@ -97,6 +113,9 @@
     },
     "tv_is_starting": {
       "message": "A TV ainda está ligando."
+    },
+    "unknown_key": {
+      "message": "Esta TV não tem uma tecla chamada \"{key}\". Ela tem: {keys}."
     },
     "unknown_source": {
       "message": "Esta TV não tem uma fonte chamada \"{source}\". Ela tem: {sources}."

@@ -5,7 +5,7 @@ from homeassistant.core import Event, HomeAssistant, callback
 
 from .runtime import SmartTvConfigEntry, create_runtime
 
-PLATFORMS = [Platform.MEDIA_PLAYER]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.MEDIA_PLAYER, Platform.REMOTE]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SmartTvConfigEntry) -> bool:

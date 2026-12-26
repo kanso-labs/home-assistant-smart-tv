@@ -466,6 +466,13 @@ TV Plus, which is set as the TV's default channel (seen).
 moved, the screen went back, the settings menu opened and everything closed. No
 power, channel, enter or OK key was sent.
 
+**Hypothesis: the other 27 names.** Nobody has pressed them on the Q70C. They
+come from issue #28, which has them from the fork's reference, and stay a
+hypothesis until each has been pressed and seen: `power`, `enter`, `play`,
+`pause`, `stop`, `fastforward`, `rewind`, `number0` to `number9`, `dash`,
+`caption`, `red`, `green`, `yellow`, `blue`, `channelUp`, `channelDn`,
+`volumeUp` and `volumeDn`.
+
 ### V19: what is on screen after a power-on
 
 After the network `powerOn` of 01:09:44: Smart Hub, with Samsung TV Plus playing

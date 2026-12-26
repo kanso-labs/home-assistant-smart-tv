@@ -8,13 +8,10 @@ from homeassistant.components.media_player import MediaPlayerEntityFeature
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError, ServiceNotSupported, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant.common import MockConfigEntry, snapshot_platform
-from syrupy.assertion import SnapshotAssertion
 
-from custom_components.smart_tv.const import CONF_FIRMWARE, DOMAIN
+from custom_components.smart_tv.const import CONF_FIRMWARE
 from custom_components.smart_tv.power import TvPower
-from tests.fakes.fake_tv import FAILED, UUID, FakeTv, Reply, refused
+from tests.fakes.fake_tv import FAILED, FakeTv, Reply, refused
 from tests.watched import Watched
 
 PLAYER = "media_player.fake_tv"
@@ -47,26 +44,6 @@ async def fails(watched: Watched, action: str, key: str, **data: Any) -> None:
     with pytest.raises(HomeAssistantError) as caught:
         await watched.act("media_player", action, **data)
     assert caught.value.translation_key == key
-
-
-async def test_entity_and_device(
-    hass: HomeAssistant, running: Watched, entity_registry: er.EntityRegistry, snapshot: SnapshotAssertion
-) -> None:
-    """The entity and the device, as they are registered."""
-    await snapshot_platform(hass, entity_registry, snapshot, running.entry.entry_id)
-    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, UUID), running.entry.entry_id)
-    assert device == snapshot(name="device")
-
-
-async def test_device_without_a_mac(
-    hass: HomeAssistant, watched: Watched, entry: MockConfigEntry, device_registry: dr.DeviceRegistry
-) -> None:
-    """A model that does not report its MAC address has a device all the same."""
-    entry.add_to_hass(hass)
-    hass.config_entries.async_update_entry(entry, data={**entry.data, "mac": None})
-    await watched.start()
-    (device,) = dr.async_entries_for_config_entry(device_registry, entry.entry_id)
-    assert device.connections == set()
 
 
 async def test_on_and_off(hass: HomeAssistant, standby: Watched, tv: FakeTv) -> None:

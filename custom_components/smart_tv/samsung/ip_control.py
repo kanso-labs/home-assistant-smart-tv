@@ -28,6 +28,7 @@ from .errors import (
     TvCertificateError,
     TvConnectionError,
     TvPausedError,
+    TvRefusedError,
     TvResponseError,
 )
 from .models import DeviceInformation, PowerState, TvStates, power_from_result
@@ -155,9 +156,11 @@ class IpControlClient:
         self._starting_until = 0.0
         self._stopped_by: TokenRejectedError | TvCertificateError | None = None
         self._logged_params: set[str] = set()
-        # Whether the last request got an answer to our token, and when it was sent;
-        # None and minus infinity before the first one.
+        # Whether our token gets answers; None until that is known. One lost request does
+        # not change it: `missed` counts them, and two in a row do.
         self.answers: bool | None = None
+        self.missed = 0
+        # When the last request was sent.
         self.asked_at = -math.inf
 
     @property
@@ -357,7 +360,9 @@ class IpControlClient:
                 fingerprint=self._fingerprint,
             )
         except TvConnectionError as err:
-            self.answers = False
+            self.missed += 1
+            if self.missed > 1 or isinstance(err, TvRefusedError):
+                self.answers = False
             if opens and not err.sent:
                 self.end_starting()
             if clock() - started >= SILENCE and clock() >= self._starting_until:
@@ -366,6 +371,7 @@ class IpControlClient:
             raise
         except TvResponseError:
             # No use to us, but the TV is not silent.
+            self.missed = 0
             self._paused_until = 0.0
             raise
         except TvCertificateError as err:
@@ -375,6 +381,7 @@ class IpControlClient:
             self._stopped_by = err
             raise
         self._paused_until = 0.0
+        self.missed = 0
         self.answers = True
         try:
             return self._result(answer, request_id, job.method)

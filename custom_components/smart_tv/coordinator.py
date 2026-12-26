@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -30,7 +31,7 @@ INTERVAL = timedelta(seconds=10)
 # this many in a row are a fault.
 REFUSALS = 5
 
-# How often to see whether IP Control answers while the TV is in standby.
+# How long IP Control may go unasked: in standby, REST alone tells the power state.
 IP_CONTROL_CHECK = 60.0
 
 # After the last command of a burst, the TV is read after this long, and again when
@@ -45,6 +46,15 @@ PENDING = 5.0
 SETTLING = 10.0
 SETTLING_STEP = 2.0
 SELECTIONS = 3
+
+# Keys go first: the poll waits until this long after the last one, so that a run of
+# them does not queue behind its reads, but for no longer than one interval in all.
+AFTER_KEYS = 2.0
+# Meanwhile the keys themselves have to see whether somebody turned the TV off, this
+# often. After the interval without a key, the poll has looked.
+KEYS_LOOK = 5.0
+# A toggle: sent to a TV that is off, it could turn it on.
+POWER_KEY = "power"
 
 # The errors after which nobody knows whether the TV did what was asked.
 LOST = ("no_answer", "no_connection")
@@ -117,13 +127,16 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
         self._firmware_due = True
         self._pending: dict[str, _Pending] = {}
         self._confirmation: asyncio.Task[None] | None = None
+        self._last_key = -math.inf
+        # When a run of keys began, or last asked whether the TV is on.
+        self._keys_looked = 0.0
         # The last input that an action chose.
         self._selection: _Selection | None = None
-        self._closed = False
+        self._closing = asyncio.Event()
 
     async def async_close(self) -> None:
         """Stop what is under way."""
-        self._closed = True
+        self._closing.set()
         await self.power.async_close()
         if self._confirmation is not None:
             self._confirmation.cancel()
@@ -133,6 +146,9 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
 
     async def _async_update_data(self) -> TvState:
         """Look at the TV once. A TV that is off, or silent, is not a failure."""
+        await self._async_let_keys_pass()
+        # One lost read is no reason to show IP Control as gone, but one to ask again.
+        doubted = self._ip_control.asked_at if self._ip_control.missed == 1 else None
         await self.power.async_poll()
         if self.power.stranger is not None:
             raise _update_failed(self.power.stranger)
@@ -142,16 +158,23 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
             except TvResponseError as err:
                 raise _update_failed("strange_answer") from err
             await self._async_read_firmware()
-        elif (
-            self.power.state is TvPower.STANDBY
-            and self.hass.loop.time() - self._ip_control.asked_at >= IP_CONTROL_CHECK
-        ):
-            await self.power.async_check_ip_control()
+        asked_at = self._ip_control.asked_at
+        if asked_at == doubted or self.hass.loop.time() - asked_at >= IP_CONTROL_CHECK:
+            await self.power.async_ask()
         if (fault := self._ip_control.fault) is not None:
             raise _update_failed(key_for(fault))
         if self._refusals >= REFUSALS:
             raise _update_failed("refused")
         return self._current()
+
+    async def _async_let_keys_pass(self) -> None:
+        """Wait for a run of keys to end."""
+        clock = self.hass.loop.time
+        latest = clock() + INTERVAL.total_seconds()
+        until = self._last_key + AFTER_KEYS
+        while until > clock():
+            await asyncio.sleep(until - clock())
+            until = min(self._last_key + AFTER_KEYS, latest)
 
     async def _async_read_states(self) -> None:
         """Read the volume, the input and the modes; keep the old ones if that fails."""
@@ -182,6 +205,14 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
         devices = dr.async_get(self.hass)
         for device in dr.async_entries_for_config_entry(devices, self.config_entry.entry_id):
             devices.async_update_device(device.id, sw_version=firmware)
+
+    @property
+    def ip_control_answers(self) -> bool | None:
+        """Whether IP Control answers to our token; None before it was asked.
+
+        Another TV at the address is not asked, and does not count.
+        """
+        return False if self.power.stranger is not None else self._ip_control.answers
 
     def _keep(self, states: TvStates) -> None:
         self._refusals = 0
@@ -217,7 +248,7 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
                 "read_at": self._states_at,
             }
         known |= {name: pending.value for name, pending in self._pending.items()}
-        return TvState(power=power.state, is_on=power.is_on, ip_control=self._ip_control.answers, **known)
+        return TvState(power=power.state, is_on=power.is_on, ip_control=self.ip_control_answers, **known)
 
     @callback
     def _publish(self) -> None:
@@ -290,9 +321,7 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
         settled = clock() + SETTLING
         selections = 1
         while clock() < settled:
-            await asyncio.sleep(SETTLING_STEP)
-            if self._closed:
-                raise failed("interrupted")
+            await self.async_pause(SETTLING_STEP)
             power = await self.power.async_ask()
             if power is PowerState.STANDBY:
                 raise not_valid("tv_is_off")
@@ -329,6 +358,42 @@ class TvStateCoordinator(DataUpdateCoordinator[TvState]):
     def _reported_input(self) -> str | None:
         """The input that the TV itself last reported."""
         return self._states.input_source if self._states is not None else None
+
+    async def async_press_key(self, key: str) -> None:
+        """Press a key of the remote, by the TV's name for it.
+
+        What it changes, if anything, is for the next poll to see.
+        """
+        clock = self.hass.loop.time
+        power: PowerState | None = None
+        if clock() - self._last_key > INTERVAL.total_seconds():
+            self._keys_looked = clock()
+        try:
+            self.power.check_ready()
+            with translated_errors():
+                if key == POWER_KEY:
+                    # Without an answer nothing is sent either.
+                    power = await self._ip_control.read_power()
+                elif clock() - self._keys_looked >= KEYS_LOOK:
+                    self._keys_looked = clock()
+                    power = await self.power.async_ask()
+                if power is PowerState.STANDBY:
+                    raise not_valid("tv_is_off")
+                await self._ip_control.send_key(key)
+        except HomeAssistantError:
+            self._check_open()
+            raise
+        self._last_key = clock()
+
+    async def async_pause(self, seconds: float) -> None:
+        """Wait between the steps of an action, which ends here if the entry is unloaded."""
+        with suppress(TimeoutError):
+            await asyncio.wait_for(self._closing.wait(), seconds)
+        self._check_open()
+
+    def _check_open(self) -> None:
+        if self._closing.is_set():
+            raise failed("interrupted")
 
     async def _async_send(self, send: Callable[[], Awaitable[None]], **expected: Any) -> None:
         """Send a command, show at once what it should do, and see later if it did."""
