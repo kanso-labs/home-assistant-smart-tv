@@ -223,6 +223,7 @@ async def test_changed_certificate_and_rejected_token(watched: Watched, tv: Fake
     assert flow.error() == "tv_refused"
     assert await flow.send() == "reauth_confirm"
     assert await flow.send() == "ip_control"
+    assert flow.error() is None
     assert await flow.pair() == "reauth_successful"
     await works_again(watched, access_token=tv.next_token, fingerprint=OTHER.hex())
 
@@ -356,6 +357,33 @@ async def test_new_address_with_a_rejected_token(watched: Watched, tv: FakeTv) -
     await flow.send()
     assert await flow.pair() == "reconfigure_successful"
     await works_again(watched, access_token=tv.next_token)
+
+
+async def test_pair_again_with_a_changed_certificate(watched: Watched, tv: FakeTv) -> None:
+    """The old token would still do, but the user asked for a new one."""
+    await watched.start()
+    flow = await reconfigure(watched, "pair_again")
+    tv.fingerprint = OTHER
+    assert await flow.send(NO_TOKEN) == "certificate_changed"
+    assert await flow.send() == "ip_control"
+    assert await flow.pair() == "reconfigure_successful"
+    await works_again(watched, access_token=tv.next_token, fingerprint=OTHER.hex())
+
+
+async def test_flow_waits_for_a_request_under_way(watched: Watched, tv: FakeTv) -> None:
+    """The certificate is not read while the entry talks to the TV: the fake TV would say so."""
+    await watched.start()
+    flow = await reconfigure(watched, "address")
+    tv.latency = 3
+    key = watched.start_action("remote", "send_command", command=["KEY_UP"])
+    await watched.clock.settle()
+    assert await flow.send({CONF_HOST: HOST}) == "reconfigure_successful"
+    assert key.done()
+    tv.latency = 0.1
+    await watched.clock.run(key)
+    # The reload began with a slow TV.
+    await watched.clock.advance(10)
+    await works_again(watched)
 
 
 async def test_pair_again(watched: Watched, tv: FakeTv) -> None:

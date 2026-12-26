@@ -409,6 +409,19 @@ async def test_turn_on_right_after_the_remote_without_states(standby: Watched, t
     assert standby.state().volume == 10
 
 
+@pytest.mark.parametrize("command", ["async_turn_on", "async_turn_off"])
+async def test_known_stranger_that_is_slow(running: Watched, tv: FakeTv, command: str) -> None:
+    """Another TV at the address stays another one when its REST misses the second a command waits."""
+    tv.device = device_answer(duid="uuid:other")
+    await running.poll()
+    asked = len(tv.calls)
+    tv.rest_script = [SILENT]
+    with pytest.raises(HomeAssistantError) as caught:
+        await running.clock.run(getattr(running.coordinator, command)())
+    assert caught.value.translation_key == "another_tv"
+    assert len(tv.calls) == asked
+
+
 async def test_misses_from_before_do_not_count(standby: Watched, tv: FakeTv) -> None:
     """One poll without an answer in standby, and one after, are not two in a row."""
     gone = Reply(error=refused())

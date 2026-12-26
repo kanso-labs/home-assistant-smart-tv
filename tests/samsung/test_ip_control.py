@@ -362,7 +362,9 @@ async def test_useless_answer_ends_the_pause(tv: FakeTv, clock: Clock, client: I
     assert (await clock.run(client.read_states(Priority.BACKGROUND))).volume == 10
 
 
-async def test_somebody_else_has_the_line(tv: FakeTv, clock: Clock, client: IpControlClient) -> None:
+async def test_somebody_else_has_the_line(
+    tv: FakeTv, clock: Clock, client: IpControlClient, caplog: pytest.LogCaptureFixture
+) -> None:
     """Requests wait until it is free, and one that was given up meanwhile is not sent."""
     async with client.line:
         reading = asyncio.ensure_future(client.read_power())
@@ -372,6 +374,9 @@ async def test_somebody_else_has_the_line(tv: FakeTv, clock: Clock, client: IpCo
         await clock.settle()
     await clock.settle()
     assert tv.calls == []
+    # Nor does the queue stumble over it, which only shows once its task is gone.
+    gc.collect()
+    assert "never retrieved" not in caplog.text
     async with client.line:
         reading = asyncio.ensure_future(client.read_power())
         pressing = asyncio.ensure_future(client.send_key("enter"))
