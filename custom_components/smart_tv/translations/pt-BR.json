@@ -35,7 +35,7 @@
         "title": "Mudar o endereço"
       },
       "certificate_changed": {
-        "description": "**{name}** apresenta um certificado diferente do que tinha quando foi configurada, então o Home Assistant não envia nada a ela.\n\n- Antes: {old}\n- Agora: {new}\n\nIsso pode acontecer depois de uma atualização do software da TV ou de uma restauração de fábrica. Também pode querer dizer que outro aparelho responde no endereço da TV. Continue só se você sabe que esta é a sua TV: o token de acesso será enviado a ela.",
+        "description": "**{name}** apresenta um certificado diferente do que tinha quando foi configurada, então o Home Assistant não envia nada a ela.\n\n- Antes: {old}\n- Agora: {new}\n\nIsso pode acontecer depois de uma atualização do software da TV ou de uma restauração de fábrica. Também pode querer dizer que outro aparelho responde no endereço da TV. Continue só se você souber que esta é a sua TV: o token de acesso será enviado a ela.",
         "title": "O certificado da TV mudou"
       },
       "ip_control": {
@@ -116,6 +116,9 @@
     },
     "not_supported": {
       "message": "Esta TV não oferece isso."
+    },
+    "pairing_under_way": {
+      "message": "A TV está sendo pareada ou verificada agora. Isto continua quando terminar."
     },
     "refused": {
       "message": "A TV recusou. Talvez ela não permita isso neste momento."

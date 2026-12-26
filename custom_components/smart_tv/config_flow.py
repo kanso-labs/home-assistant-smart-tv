@@ -7,7 +7,7 @@ presents another certificate, and when the user changes the address or pairs aga
 import asyncio
 import logging
 from collections.abc import AsyncGenerator, Mapping
-from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext, suppress
+from contextlib import asynccontextmanager, suppress
 from typing import Any
 
 import probatio
@@ -19,6 +19,7 @@ from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, Tex
 from yarl import URL
 
 from .const import CONF_FINGERPRINT, CONF_FIRMWARE, CONF_PRESENTED, DOMAIN
+from .line import async_line
 from .neighbors import async_integration_names, async_other_entries
 from .runtime import SmartTvRuntime
 from .samsung.errors import (
@@ -393,7 +394,21 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _async_pair(self) -> str:
         """Put the prompt on the screen, once, and wait for the answer."""
         async with self._client(None) as client:
-            return await client.pair()
+            token = await client.pair()
+            self._hand_on(token)
+        return token
+
+    def _hand_on(self, token: str) -> None:
+        """Give the entry its new token at once.
+
+        The TV no longer knows the old one, and what waited behind the question is sent
+        before the entry is reloaded.
+        """
+        runtime: SmartTvRuntime | None = getattr(self._entry, "runtime_data", None)
+        if runtime is None or self._host != self._existing_entry.data[CONF_HOST]:
+            return
+        if self._fingerprint.hex() == self._existing_entry.data[CONF_FINGERPRINT]:
+            runtime.ip_control.renew_token(token)
 
     @asynccontextmanager
     async def _client(self, token: str | None) -> AsyncGenerator[IpControlClient]:
@@ -405,10 +420,10 @@ class SmartTvConfigFlow(ConfigFlow, domain=DOMAIN):
             finally:
                 await client.close()
 
-    def _line(self) -> AbstractAsyncContextManager[None]:
-        """Keep the entry's own requests waiting: the TV may take one connection at a time."""
-        runtime: SmartTvRuntime | None = getattr(self._entry, "runtime_data", None)
-        return nullcontext() if runtime is None else runtime.ip_control.line
+    def _line(self) -> asyncio.Lock:
+        """Keep the requests of the TV's entry waiting, and those of any other flow."""
+        assert self._device_id is not None
+        return async_line(self.hass, self._device_id)
 
 
 def _ends(fingerprint: bytes) -> str:
