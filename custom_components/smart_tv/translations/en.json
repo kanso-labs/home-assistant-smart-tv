@@ -56,7 +56,7 @@
         "title": "Connect to the TV"
       },
       "reauth_confirm": {
-        "description": "**{name}** no longer accepts the access token of Home Assistant. This happens after Home Assistant is removed from the TV's list of devices, after a factory reset and, on TVs that keep only one permission, when another system connects.\n\nContinue to connect again. The entities and their history stay.",
+        "description": "**{name}** no longer accepts the access token of Home Assistant. This happens after Home Assistant, which may have another name there, is removed from the TV's list of devices, after a factory reset and, on TVs that keep only one permission, when another system connects.\n\nContinue to connect again. The entities and their history stay.",
         "title": "Connect to the TV again"
       },
       "reconfigure": {

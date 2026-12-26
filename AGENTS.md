@@ -20,8 +20,9 @@ you are working on.
 | `tests/`                        | pytest, through Home Assistant's own `pytest-homeassistant`                      |
 | `.github/workflows`             | `Lint` and `Test`, each ending in a job of that name for the ruleset to require  |
 | `scripts/capture.py`            | The capture script for a live TV: standard library only, sanitizes at the source |
-| `docs/protocol.md`              | Protocol facts from our own captures of a live TV, once written                  |
+| `docs/protocol.md`              | Protocol facts from our own captures of a live TV                                |
 | `docs/manual-test-checklist.md` | What to check on a real TV before a release                                      |
+| `docs/limitations.md`           | What each known limitation in the README rests on                                |
 
 ## Commands
 
