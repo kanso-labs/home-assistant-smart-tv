@@ -409,6 +409,27 @@ async def test_turn_on_right_after_the_remote_without_states(standby: Watched, t
     assert standby.state().volume == 10
 
 
+async def test_repeat_needs_the_word_of_ip_control(standby: Watched, tv: FakeTv) -> None:
+    """A TV that took `powerOn` and went silent is starting, whatever REST still says."""
+    tv.turns_on_after = None
+    turning_on = asyncio.ensure_future(standby.coordinator.async_turn_on())
+    await standby.clock.advance(1)
+    tv.ip_reply = SILENT
+    await standby.clock.advance(20)
+    assert standby.count("powerControl", **ON) == 1
+    tv.ip_reply = None
+    tv.switch(on=True)
+    await standby.clock.run(turning_on)
+
+
+async def test_turn_off_right_after_the_remote_with_a_lost_read(standby: Watched, tv: FakeTv) -> None:
+    """REST is enough to send `powerOff` to a TV that is shown as off."""
+    tv.switch(on=True)
+    tv.script["powerControl"] = [SILENT]
+    await standby.clock.run(standby.coordinator.async_turn_off())
+    assert tv.power == "powerOff"
+
+
 async def test_misses_from_before_do_not_count(standby: Watched, tv: FakeTv) -> None:
     """One poll without an answer in standby, and one after, are not two in a row."""
     gone = Reply(error=refused())
