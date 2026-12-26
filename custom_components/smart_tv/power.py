@@ -221,9 +221,7 @@ class PowerController:
                 self.stranger = "not_recognized"
             return None
         except SmartTvError:
-            if limit == TIMEOUT:
-                # Nobody there, so no stranger either.
-                self.stranger = None
+            # A stranger that is slow, or off, is still one, until our TV says its ID.
             return None
         if self._device_id is not None and device.device_id != self._device_id:
             self.stranger = "another_tv"
