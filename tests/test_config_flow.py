@@ -327,6 +327,8 @@ async def test_address_is_read_three_times(hass: HomeAssistant, clock: Clock, ne
         ("192.0.2.1", "192.0.2.1"),
         ("192.0.2.1:8001", "192.0.2.1"),
         ("2001:db8::1", "2001:db8::1"),
+        ("2001:DB8::1", "2001:db8::1"),
+        (HOST.upper(), HOST),
         ("[2001:db8::1]", "2001:db8::1"),
     ],
 )

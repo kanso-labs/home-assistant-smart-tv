@@ -43,19 +43,22 @@ async def test_entry_loads_and_unloads(
 
 
 async def test_stopping_home_assistant_closes_everything(
-    hass: HomeAssistant, network: FakeTv, entry: MockConfigEntry
+    hass: HomeAssistant, network: FakeTv, entry: MockConfigEntry, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Entries are not unloaded then. An entry that was unloaded before no longer listens."""
-    before = hass.bus.async_listeners().get(EVENT_HOMEASSISTANT_STOP, 0)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
+    listening = hass.bus.async_listeners()[EVENT_HOMEASSISTANT_STOP]
     assert await hass.config_entries.async_reload(entry.entry_id)
-    assert hass.bus.async_listeners()[EVENT_HOMEASSISTANT_STOP] == before + 1
+    assert hass.bus.async_listeners()[EVENT_HOMEASSISTANT_STOP] == listening
 
     hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
     await hass.async_block_till_done()
     assert state(entry) is ConfigEntryState.LOADED
     assert entry.runtime_data.ip_control_session.closed
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert not [record for record in caplog.records if record.levelname == "ERROR"]
 
 
 @pytest.mark.parametrize(

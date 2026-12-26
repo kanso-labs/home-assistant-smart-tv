@@ -56,6 +56,9 @@
     "certificate_changed": {
       "message": "A TV apresenta um certificado diferente do que tinha quando foi configurada, então nada foi enviado a ela."
     },
+    "input_not_selected": {
+      "message": "A TV não mudou para esta entrada."
+    },
     "interrupted": {
       "message": "A integração foi parada antes de isto terminar."
     },
@@ -94,6 +97,9 @@
     },
     "tv_is_starting": {
       "message": "A TV ainda está ligando."
+    },
+    "unknown_source": {
+      "message": "Esta TV não tem uma fonte chamada \"{source}\". Ela tem: {sources}."
     },
     "value_not_accepted": {
       "message": "A TV não aceita este valor."

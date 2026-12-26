@@ -258,4 +258,5 @@ def _host_in(text: str) -> str:
     text = text.strip()
     with suppress(ValueError):
         return URL(text if "://" in text else f"http://{text}").host or text
-    return text
+    # A bare IPv6 address, for one, is no URL. Capitals make no difference in any.
+    return text.lower()

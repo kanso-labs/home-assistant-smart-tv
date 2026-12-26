@@ -1,5 +1,8 @@
 """A config entry that is set up, and what its listeners were told."""
 
+import asyncio
+from typing import Any
+
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
@@ -61,6 +64,18 @@ class Watched:
     def count(self, method: str, **params: str) -> int:
         """How many times a method was called, with these parameters if any are given."""
         return sum(name == method and (not params or sent == params) for name, sent in self.tv.calls)
+
+    async def act(self, domain: str, action: str, **data: Any) -> None:
+        """Run an action on the TV's entity of a domain, as a user would, to its end."""
+        await self.clock.run(self.start_action(domain, action, **data))
+
+    def start_action(self, domain: str, action: str, **data: Any) -> asyncio.Task[None]:
+        """Run an action, and leave the time to the test."""
+        data["entity_id"] = f"{domain}.fake_tv"
+        return asyncio.ensure_future(self._call(domain, action, data))
+
+    async def _call(self, domain: str, action: str, data: dict[str, Any]) -> None:
+        await self.hass.services.async_call(domain, action, data, blocking=True)
 
     def _note(self) -> None:
         self.seen.append((self.clock.elapsed, self.state()))
