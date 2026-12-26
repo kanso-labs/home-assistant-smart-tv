@@ -177,7 +177,7 @@ data:
   refuses to set one or to mute.
 - **A TV turned on with its own remote is shown as off** while REST, one of its
   two interfaces, does not answer, until it is turned on from Home Assistant
-  too. While IP Control does not answer, it stays off.
+  too. While IP Control does not answer, it stays off
   ([#118](https://github.com/kanso-labs/home-assistant-smart-tv/issues/118)).
 - **When another TV has answered at the address of yours**, the entry stays
   unavailable until your TV says its ID again on REST. If REST stays silent
