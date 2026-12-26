@@ -212,6 +212,15 @@ async def test_source_refused(hass: HomeAssistant, running: Watched, tv: FakeTv)
     assert player(hass).attributes["source"] == "HDMI 1"
 
 
+async def test_source_lost_on_a_tv_that_is_on(hass: HomeAssistant, running: Watched, tv: FakeTv) -> None:
+    """Only a TV that was just turned on is sent it again."""
+    tv.script["inputSourceControl"] = [Reply(error=TimeoutError())]
+    await fails(running, "select_source", "no_answer", source="HDMI 2")
+    assert player(hass).attributes["source"] == "HDMI 1"
+    await running.clock.advance(20)
+    assert running.count("inputSourceControl") == 1
+
+
 async def test_unknown_source(running: Watched, tv: FakeTv) -> None:
     """The error names the sources there are."""
     with pytest.raises(ServiceValidationError) as caught:
