@@ -4,12 +4,16 @@
       "already_configured": "This TV is already set up. If its address had changed, the new one was saved.",
       "another_tv": "Another TV answers at this address now. Check the address of the TV you want to add, and start again.",
       "cannot_connect": "Nothing answered at this address. Check that the TV is plugged in, connected to the same network as Home Assistant, and that the address is right. Then try again.",
-      "not_supported": "What answered at this address is not a Samsung TV that this integration can control. It works with Samsung TVs that run Tizen."
+      "not_supported": "What answered at this address is not a Samsung TV that this integration can control. It works with Samsung TVs that run Tizen.",
+      "unique_id_mismatch": "Another TV answers at this address, not the one that is set up here. If your TV has a new address, choose Reconfigure and enter it."
     },
     "error": {
+      "cannot_connect": "Nothing answered at this address. Check that the TV is plugged in, connected to the same network as Home Assistant, and that the address is right. Then try again.",
+      "certificate_changed": "The TV has just presented yet another certificate. Compare it before you continue.",
       "connection_lost": "The TV stopped answering. Check that it is on and connected to the network, then try again.",
       "ip_remote_disabled": "The TV does not accept IP Control connections. On the TV, open Settings > All Settings > Connection > Network > Expert Settings, turn on Power On with Mobile, and then turn on IP Remote. If there is no IP Remote option, this model may not have IP Control.",
       "no_free_token": "The TV has no room for another paired device. Remove one that you no longer use from the TV's list of devices, then try again.",
+      "not_supported": "What answered at this address is not a Samsung TV that this integration can control. It works with Samsung TVs that run Tizen.",
       "prompt_not_accepted": "The TV did not get an \"Allow\". Close the TV's home screen, keep the remote at hand, and try again.",
       "token_rejected": "The TV does not recognize this access token.",
       "tv_is_off": "The TV is off. Turn it on, then continue.",
@@ -20,6 +24,20 @@
       "pairing": "Look at the TV: it is asking for permission to connect. Choose \"Allow\" with the TV's remote. The question stays on the screen for about 30 seconds."
     },
     "step": {
+      "address": {
+        "data": {
+          "host": "Address"
+        },
+        "data_description": {
+          "host": "The TV's IP address or host name. The IP address is in the TV's network settings."
+        },
+        "description": "Only the address changes. The entities and their history stay.",
+        "title": "Change the address"
+      },
+      "certificate_changed": {
+        "description": "**{name}** presents another certificate than the one it was set up with, so Home Assistant sends nothing to it.\n\n- Before: {old}\n- Now: {new}\n\nThis can follow an update of the TV's software or a factory reset. It can also mean that another device answers at the TV's address. Continue only if you know that this is your TV: its access token will be sent to it.",
+        "title": "The TV's certificate changed"
+      },
       "ip_control": {
         "description": "Home Assistant needs the TV's permission to control it.\n\n1. On the TV, open Settings > All Settings > Connection > Network > Expert Settings. Turn on **Power On with Mobile**, and then **IP Remote**.\n2. Leave the TV on, showing an input or a channel rather than its home screen.\n3. Continue here, and choose **Allow** on the TV when it asks.\n\nDo not choose Deny: after two times, the TV may stop asking.\n\nSome TVs keep only one permission of this kind. On those, continuing signs out any other system that controls this TV. Other integrations set up for this TV: {others}",
         "sections": {
@@ -35,6 +53,18 @@
           }
         },
         "title": "Connect to the TV"
+      },
+      "reauth_confirm": {
+        "description": "**{name}** no longer accepts the access token of Home Assistant. This happens after Home Assistant is removed from the TV's list of devices, after a factory reset and, on TVs that keep only one permission, when another system connects.\n\nContinue to connect again. The entities and their history stay.",
+        "title": "Connect to the TV again"
+      },
+      "reconfigure": {
+        "description": "What do you want to do?",
+        "menu_options": {
+          "address": "Change the address",
+          "pair_again": "Connect to the TV again"
+        },
+        "title": "Reconfigure the TV"
       },
       "user": {
         "data": {
@@ -86,6 +116,9 @@
     },
     "not_supported": {
       "message": "This TV does not support that."
+    },
+    "pairing_under_way": {
+      "message": "The TV is being paired or checked right now. This goes on when that is done."
     },
     "refused": {
       "message": "The TV refused. It may not allow this at the moment."

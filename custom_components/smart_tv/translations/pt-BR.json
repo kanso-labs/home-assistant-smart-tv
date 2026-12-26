@@ -4,12 +4,16 @@
       "already_configured": "Esta TV já está configurada. Se o endereço dela tinha mudado, o novo foi salvo.",
       "another_tv": "Agora outra TV responde neste endereço. Verifique o endereço da TV que você quer adicionar e comece de novo.",
       "cannot_connect": "Nada respondeu neste endereço. Verifique se a TV está na tomada e na mesma rede do Home Assistant, e se o endereço está certo. Depois, tente de novo.",
-      "not_supported": "O que respondeu neste endereço não é uma TV Samsung que esta integração consiga controlar. Ela funciona com TVs Samsung que usam o Tizen."
+      "not_supported": "O que respondeu neste endereço não é uma TV Samsung que esta integração consiga controlar. Ela funciona com TVs Samsung que usam o Tizen.",
+      "unique_id_mismatch": "Outra TV responde neste endereço, e não a que está configurada aqui. Se a sua TV tem um endereço novo, escolha Reconfigurar e digite-o."
     },
     "error": {
+      "cannot_connect": "Nada respondeu neste endereço. Verifique se a TV está na tomada e na mesma rede do Home Assistant, e se o endereço está certo. Depois, tente de novo.",
+      "certificate_changed": "A TV acabou de apresentar mais um certificado diferente. Compare-o antes de continuar.",
       "connection_lost": "A TV parou de responder. Verifique se ela está ligada e conectada à rede e tente de novo.",
       "ip_remote_disabled": "A TV não aceita conexões do Controle IP. Na TV, abra Configurações > Todas as configurações > Conexão > Rede > Configurações avançadas, ative Ligar com o celular e depois ative Remoto IP. Se não houver a opção Remoto IP, talvez este modelo não tenha o Controle IP.",
       "no_free_token": "A TV não tem espaço para mais um dispositivo pareado. Remova da lista de dispositivos da TV um que você não usa mais e tente de novo.",
+      "not_supported": "O que respondeu neste endereço não é uma TV Samsung que esta integração consiga controlar. Ela funciona com TVs Samsung que usam o Tizen.",
       "prompt_not_accepted": "A TV não recebeu um \"Permitir\". Feche a tela inicial da TV, deixe o controle remoto por perto e tente de novo.",
       "token_rejected": "A TV não reconhece este token de acesso.",
       "tv_is_off": "A TV está desligada. Ligue-a e depois continue.",
@@ -20,6 +24,20 @@
       "pairing": "Olhe para a TV: ela está pedindo permissão para conectar. Escolha \"Permitir\" com o controle remoto da TV. A pergunta fica na tela por cerca de 30 segundos."
     },
     "step": {
+      "address": {
+        "data": {
+          "host": "Endereço"
+        },
+        "data_description": {
+          "host": "O endereço IP ou o nome da TV na rede. O endereço IP está nas configurações de rede da TV."
+        },
+        "description": "Só o endereço muda. As entidades e o histórico delas continuam.",
+        "title": "Mudar o endereço"
+      },
+      "certificate_changed": {
+        "description": "**{name}** apresenta um certificado diferente do que tinha quando foi configurada, então o Home Assistant não envia nada a ela.\n\n- Antes: {old}\n- Agora: {new}\n\nIsso pode acontecer depois de uma atualização do software da TV ou de uma restauração de fábrica. Também pode querer dizer que outro aparelho responde no endereço da TV. Continue só se você souber que esta é a sua TV: o token de acesso será enviado a ela.",
+        "title": "O certificado da TV mudou"
+      },
       "ip_control": {
         "description": "O Home Assistant precisa da permissão da TV para controlá-la.\n\n1. Na TV, abra Configurações > Todas as configurações > Conexão > Rede > Configurações avançadas. Ative **Ligar com o celular** e depois **Remoto IP**.\n2. Deixe a TV ligada, mostrando uma entrada ou um canal, e não a tela inicial.\n3. Continue aqui e escolha **Permitir** na TV quando ela perguntar.\n\nNão escolha Negar: depois de duas vezes, a TV pode parar de perguntar.\n\nAlgumas TVs guardam só uma permissão deste tipo. Nelas, continuar desconecta qualquer outro sistema que controle esta TV. Outras integrações configuradas para esta TV: {others}",
         "sections": {
@@ -35,6 +53,18 @@
           }
         },
         "title": "Conectar à TV"
+      },
+      "reauth_confirm": {
+        "description": "**{name}** não aceita mais o token de acesso do Home Assistant. Isso acontece quando o Home Assistant é removido da lista de dispositivos da TV, depois de uma restauração de fábrica e, em TVs que guardam só uma permissão, quando outro sistema se conecta.\n\nContinue para conectar de novo. As entidades e o histórico delas continuam.",
+        "title": "Conectar à TV de novo"
+      },
+      "reconfigure": {
+        "description": "O que você quer fazer?",
+        "menu_options": {
+          "address": "Mudar o endereço",
+          "pair_again": "Conectar à TV de novo"
+        },
+        "title": "Reconfigurar a TV"
       },
       "user": {
         "data": {
@@ -86,6 +116,9 @@
     },
     "not_supported": {
       "message": "Esta TV não oferece isso."
+    },
+    "pairing_under_way": {
+      "message": "A TV está sendo pareada ou verificada agora. Isto continua quando terminar."
     },
     "refused": {
       "message": "A TV recusou. Talvez ela não permita isso neste momento."

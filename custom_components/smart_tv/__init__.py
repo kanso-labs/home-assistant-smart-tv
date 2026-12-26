@@ -2,10 +2,17 @@
 
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryNotReady
 
+from .const import DOMAIN
+from .line import async_is_free, async_line
 from .runtime import SmartTvConfigEntry, create_runtime
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.MEDIA_PLAYER, Platform.REMOTE]
+
+# How long a setup waits for a flow that is talking to the same TV. The TV can show its
+# question for 30 s; Home Assistant should not start that much later for it.
+LINE_WAIT = 5.0
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SmartTvConfigEntry) -> bool:
@@ -37,6 +44,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartTvConfigEntry) -> b
     entry.async_on_unload(async_stop_listening)
     # Before the first refresh too, so that the diagnostics can say why it failed.
     entry.runtime_data = runtime
+    if not await async_is_free(async_line(hass, str(entry.unique_id)), LINE_WAIT):
+        # Home Assistant tries again by itself, and the flow reloads the entry at its end.
+        raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key="pairing_under_way")
     await runtime.coordinator.async_config_entry_first_refresh()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True

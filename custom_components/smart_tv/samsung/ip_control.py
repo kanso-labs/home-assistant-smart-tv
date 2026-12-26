@@ -135,6 +135,7 @@ class IpControlClient:
         fingerprint: bytes,
         token: str | None = None,
         port: int = IP_CONTROL_PORT,
+        line: asyncio.Lock | None = None,
     ) -> None:
         """Talk to one TV, through a session that somebody else owns.
 
@@ -150,6 +151,9 @@ class IpControlClient:
         # Reads still in the queue that another caller may share, by method.
         self._shared: dict[str, _Job] = {}
         self._worker: asyncio.Task[None] | None = None
+        # Held during each request. Whoever else talks to the same TV holds it too, and
+        # everything in the queue waits.
+        self._line = line or asyncio.Lock()
         self._closed = False
         self._paused_until = 0.0
         # Until then, a TV that does not answer is only starting. It counts from the
@@ -189,6 +193,12 @@ class IpControlClient:
     def end_starting(self) -> None:
         """Say that the TV is ready, or did not turn on: its silence counts again."""
         self._starting_until = 0.0
+
+    def renew_token(self, token: str) -> None:
+        """Go on with the token that the TV has just handed out, which ends the old one."""
+        self._token = token
+        if isinstance(self._stopped_by, TokenRejectedError):
+            self._stopped_by = None
 
     # What the TV can be asked.
 
@@ -328,22 +338,28 @@ class IpControlClient:
         """Send what is queued, one at a time, until nothing is left."""
         try:
             while self._queue:
-                # The first of the most urgent: min keeps the order they came in.
-                job = min(self._queue, key=lambda queued: queued.priority)
-                self._forget(job)
-                try:
-                    result = await self._send(job)
-                except asyncio.CancelledError:
-                    # The TV may have it already.
-                    _fail(job, _closed(sent=True))
-                    raise
-                except Exception as err:
-                    # Ours or a bug, it belongs to whoever is waiting.
-                    _fail(job, err)
-                else:
-                    job.result.set_result(result)
+                async with self._line:
+                    # Whoever asked may have given up meanwhile.
+                    if self._queue:
+                        await self._send_first()
         finally:
             self._worker = None
+
+    async def _send_first(self) -> None:
+        """Send the first of the most urgent: min keeps the order they came in."""
+        job = min(self._queue, key=lambda queued: queued.priority)
+        self._forget(job)
+        try:
+            result = await self._send(job)
+        except asyncio.CancelledError:
+            # The TV may have it already.
+            _fail(job, _closed(sent=True))
+            raise
+        except Exception as err:
+            # Ours or a bug, it belongs to whoever is waiting.
+            _fail(job, err)
+        else:
+            job.result.set_result(result)
 
     # The wire.
 

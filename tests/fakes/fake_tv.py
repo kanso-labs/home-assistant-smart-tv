@@ -240,10 +240,10 @@ class FakeTv:
         assert isinstance(certificate, aiohttp.Fingerprint), "The certificate is not pinned"
         if self.ip_reply is not None and self.ip_reply.error is not None and not self.ip_reply.delay:
             return self.ip_reply
+        assert not self._busy, "Two IP Control requests overlap"
         if certificate.fingerprint != self.fingerprint:
             return Reply(error=aiohttp.ServerFingerprintMismatch(certificate.fingerprint, self.fingerprint, HOST, 1516))
 
-        assert not self._busy, "Two IP Control requests overlap"
         self._busy = True
         try:
             return await self._answer(request)
