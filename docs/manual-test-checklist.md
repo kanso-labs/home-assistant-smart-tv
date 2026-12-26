@@ -97,7 +97,7 @@ its expected result; tick it with the kind of evidence it rests on, as
       address of another device is refused.
 - [ ] **Pairs.** Reconfigure, connect again: the question appears on the TV, and
       "Allow" ends the flow. The TV's controls in Home Assistant work after it.
-- [ ] **pairs** Closed the browser right after **Allow**, before the flow said
+- [ ] **Pairs.** Closed the browser right after **Allow**, before the flow said
       that it was done: the TV still takes commands after a restart of Home
       Assistant.
 
