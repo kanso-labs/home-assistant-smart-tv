@@ -35,8 +35,8 @@ test = [
   # harness patches functions inside them, so without the extra the resolver
   # picks the newest habluetooth, which no longer has one of those functions,
   # and every test errors before it starts.
-  "homeassistant==2026.12.3",
-  "pytest-homeassistant[bluetooth]==2026.12.3",
+  "homeassistant==2026.12.4",
+  "pytest-homeassistant[bluetooth]==2026.12.4",
   # Measures the coverage the test workflow uploads. The harness already pulls
   # it in, but the workflow depends on its flags, so it is pinned here rather
   # than left to whatever the harness happens to require.
